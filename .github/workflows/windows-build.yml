@@ -52,26 +52,37 @@ jobs:
         shell: pwsh
         run: |
           $targetVersion = "beta0.1.0"
+          $needsArchiveUpdate = $false
           $init = Join-Path $env:SOURCE_ROOT "localsub/__init__.py"
           $sourceText = [System.IO.File]::ReadAllText($init)
           if ($sourceText -notmatch '__version__\s*=\s*["''][^"'']+["'']') {
             throw "Could not find __version__ in localsub/__init__.py."
           }
-          $sourceText = [regex]::Replace($sourceText, '(__version__\s*=\s*)["''][^"'']+["'']', ('$1"' + $targetVersion + '"'), 1)
-          [System.IO.File]::WriteAllText($init, $sourceText, [System.Text.UTF8Encoding]::new($false))
+          $updatedSourceText = [regex]::Replace($sourceText, '(__version__\s*=\s*)["''][^"'']+["'']', ('$1"' + $targetVersion + '"'), 1)
+          if ($updatedSourceText -ne $sourceText) {
+            $needsArchiveUpdate = $true
+            [System.IO.File]::WriteAllText($init, $updatedSourceText, [System.Text.UTF8Encoding]::new($false))
+          }
           $buildScript = Join-Path $env:SOURCE_ROOT "packaging/build_installer.py"
           $buildText = [System.IO.File]::ReadAllText($buildScript)
           $launcherCall = 'if not make_launcher.build(work / "app" / "LocalSubAI.exe", version, work):'
           $patchedCall = 'resource_version = version.removeprefix("beta")' + [Environment]::NewLine + '    if not make_launcher.build(work / "app" / "LocalSubAI.exe", resource_version, work):'
-          if (-not $buildText.Contains($launcherCall)) { throw "Could not locate the launcher build call to adapt Windows numeric file metadata." }
-          $buildText = $buildText.Replace($launcherCall, $patchedCall)
-          [System.IO.File]::WriteAllText($buildScript, $buildText, [System.Text.UTF8Encoding]::new($false))
+          if ($buildText.Contains($launcherCall)) {
+            $buildText = $buildText.Replace($launcherCall, $patchedCall)
+            [System.IO.File]::WriteAllText($buildScript, $buildText, [System.Text.UTF8Encoding]::new($false))
+            $needsArchiveUpdate = $true
+          } elseif ($buildText -notmatch 'resource_version\s*=\s*version\.removeprefix\("beta"\)') {
+            throw "Could not locate or confirm the beta-compatible Windows launcher call."
+          }
           $textExtensions = @(".py", ".toml", ".cfg", ".ini", ".nsi", ".spec", ".json", ".yaml", ".yml", ".txt", ".md", ".xml")
           Get-ChildItem -Path $env:SOURCE_ROOT -Recurse -File | Where-Object { $textExtensions -contains $_.Extension.ToLowerInvariant() } | ForEach-Object {
             $p = $_.FullName
             $t = [System.IO.File]::ReadAllText($p)
             $updated = [regex]::Replace($t, '(?<![A-Za-z0-9])3\.5\.0(?![A-Za-z0-9])', $targetVersion)
-            if ($updated -ne $t) { [System.IO.File]::WriteAllText($p, $updated, [System.Text.UTF8Encoding]::new($false)) }
+            if ($updated -ne $t) {
+              [System.IO.File]::WriteAllText($p, $updated, [System.Text.UTF8Encoding]::new($false))
+              $needsArchiveUpdate = $true
+            }
           }
           if ($env:SOURCE_ARCHIVE) {
             $oldRoot = $env:SOURCE_ROOT
@@ -81,27 +92,32 @@ jobs:
               Move-Item -LiteralPath $oldRoot -Destination $newRoot
               $env:SOURCE_ROOT = $newRoot
               "SOURCE_ROOT=$newRoot" >> $env:GITHUB_ENV
+              $needsArchiveUpdate = $true
             }
-            Add-Type -AssemblyName System.IO.Compression.FileSystem
-            $newZip = Join-Path $env:RUNNER_TEMP "LocalSubAI-source-beta0.1.0.zip"
-            if (Test-Path $newZip) { Remove-Item $newZip -Force }
-            [System.IO.Compression.ZipFile]::CreateFromDirectory($env:SOURCE_ARCHIVE_ROOT, $newZip)
-            Copy-Item -LiteralPath $newZip -Destination $env:SOURCE_ARCHIVE -Force
-            Push-Location $env:GITHUB_WORKSPACE
-            try {
-              git config user.name "github-actions[bot]"
-              git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-              git add -- LocalSubAI-source.zip
-              git diff --cached --quiet
-              if ($LASTEXITCODE -ne 0) {
-                git commit -m "Update LocalSub AI source to beta0.1.0"
-                if ($LASTEXITCODE -ne 0) { throw "Could not commit the updated source archive." }
-                git push origin HEAD:main
-                if ($LASTEXITCODE -ne 0) { throw "Could not push the updated source archive." }
-              }
-              $releaseTarget = (git rev-parse HEAD).Trim()
-              "RELEASE_TARGET=$releaseTarget" >> $env:GITHUB_ENV
-            } finally { Pop-Location }
+            if ($needsArchiveUpdate) {
+              Add-Type -AssemblyName System.IO.Compression.FileSystem
+              $newZip = Join-Path $env:RUNNER_TEMP "LocalSubAI-source-beta0.1.0.zip"
+              if (Test-Path $newZip) { Remove-Item $newZip -Force }
+              [System.IO.Compression.ZipFile]::CreateFromDirectory($env:SOURCE_ARCHIVE_ROOT, $newZip)
+              Copy-Item -LiteralPath $newZip -Destination $env:SOURCE_ARCHIVE -Force
+              Push-Location $env:GITHUB_WORKSPACE
+              try {
+                git config user.name "github-actions[bot]"
+                git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+                git add -- LocalSubAI-source.zip
+                git diff --cached --quiet
+                if ($LASTEXITCODE -ne 0) {
+                  git commit -m "Update LocalSub AI source to beta0.1.0"
+                  if ($LASTEXITCODE -ne 0) { throw "Could not commit the updated source archive." }
+                  git push origin HEAD:main
+                  if ($LASTEXITCODE -ne 0) { throw "Could not push the updated source archive." }
+                }
+                $releaseTarget = (git rev-parse HEAD).Trim()
+                "RELEASE_TARGET=$releaseTarget" >> $env:GITHUB_ENV
+              } finally { Pop-Location }
+            } else {
+              "RELEASE_TARGET=$env:GITHUB_SHA" >> $env:GITHUB_ENV
+            }
           } else {
             "RELEASE_TARGET=$env:GITHUB_SHA" >> $env:GITHUB_ENV
           }
