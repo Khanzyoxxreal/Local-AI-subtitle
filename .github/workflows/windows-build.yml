@@ -63,7 +63,7 @@ jobs:
               git -C $env:SOURCE_ROOT init --quiet
               if ($LASTEXITCODE -ne 0) { throw "Could not initialize source patch workspace." }
             }
-            git -C $env:SOURCE_ROOT apply --ignore-whitespace --whitespace=nowarn $patchPath
+            git -C $env:SOURCE_ROOT apply --recount --ignore-whitespace --whitespace=nowarn $patchPath
             if ($LASTEXITCODE -ne 0) { throw "Could not apply the beta0.1.0 runtime patch." }
             if ($createdGit -and (Test-Path $gitDir)) { Remove-Item $gitDir -Recurse -Force }
           }
