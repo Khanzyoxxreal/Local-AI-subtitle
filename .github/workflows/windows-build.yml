@@ -1,0 +1,121 @@
+name: Windows Build and Release
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: localsub-build-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Find LocalSub AI source
+        id: source
+        shell: pwsh
+        run: |
+          $root = $env:GITHUB_WORKSPACE
+          $zip = Join-Path $root "LocalSubAI-source.zip"
+          if (Test-Path $zip) {
+            $dest = Join-Path $env:RUNNER_TEMP "localsub-source"
+            Expand-Archive -LiteralPath $zip -DestinationPath $dest -Force
+            $candidate = Get-ChildItem $dest -Directory -Recurse | Where-Object {
+              (Test-Path (Join-Path $_.FullName "localsub/__init__.py")) -and
+              (Test-Path (Join-Path $_.FullName "packaging/build_installer.py"))
+            } | Select-Object -First 1
+            if (-not $candidate) { throw "LocalSubAI-source.zip has no valid project root." }
+            $src = $candidate.FullName
+          } elseif ((Test-Path "$root/localsub/__init__.py") -and (Test-Path "$root/packaging/build_installer.py")) {
+            $src = $root
+          } else {
+            if ($env:GITHUB_REF -like "refs/tags/v*") { throw "Upload LocalSubAI-source.zip to repository root before creating a version tag." }
+            "found=false" >> $env:GITHUB_OUTPUT
+            Write-Host "Source ZIP is not present. Skipping Windows build for this website-only commit."
+            exit 0
+          }
+          "found=true" >> $env:GITHUB_OUTPUT
+          "SOURCE_ROOT=$src" >> $env:GITHUB_ENV
+      - if: steps.source.outputs.found == 'true'
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          architecture: x64
+      - name: Install NSIS
+        if: steps.source.outputs.found == 'true'
+        shell: pwsh
+        run: |
+          choco install nsis --yes --no-progress
+          $nsis = "${env:ProgramFiles(x86)}\NSIS"
+          if (!(Test-Path "$nsis/makensis.exe")) { $nsis = "$env:ProgramFiles/NSIS" }
+          if (!(Test-Path "$nsis/makensis.exe")) { throw "NSIS not found." }
+          $nsis >> $env:GITHUB_PATH
+      - name: Install build requirements
+        if: steps.source.outputs.found == 'true'
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r "$env:SOURCE_ROOT/packaging/requirements-build.txt"
+      - name: Validate version and compile
+        if: steps.source.outputs.found == 'true'
+        shell: pwsh
+        run: |
+          $f = "$env:SOURCE_ROOT/localsub/__init__.py"
+          $m = Select-String -Path $f -Pattern '__version__\s*=\s*"([^"]+)"' | Select-Object -First 1
+          if (!$m) { throw "Could not read app version." }
+          $v = $m.Matches[0].Groups[1].Value
+          "APP_VERSION=$v" >> $env:GITHUB_ENV
+          if ($env:GITHUB_REF -like "refs/tags/v*" -and $env:GITHUB_REF_NAME.Substring(1) -ne $v) {
+            throw "Tag $env:GITHUB_REF_NAME does not match source version $v."
+          }
+          python -m compileall -q "$env:SOURCE_ROOT/localsub"
+      - name: Build EXE and LSUPDATE
+        if: steps.source.outputs.found == 'true'
+        shell: pwsh
+        run: |
+          Push-Location $env:SOURCE_ROOT
+          try { python packaging/build_installer.py; if ($LASTEXITCODE -ne 0) { throw "Build failed." } }
+          finally { Pop-Location }
+      - name: Verify outputs and create checksums
+        if: steps.source.outputs.found == 'true'
+        shell: pwsh
+        run: |
+          $dist = "$env:SOURCE_ROOT/dist"
+          $exe = Get-ChildItem $dist -Filter "LocalSubAI-Setup-*.exe" -File | Select-Object -First 1
+          $upd = Get-ChildItem $dist -Filter "LocalSubAI-*.lsupdate" -File | Select-Object -First 1
+          if (!$exe -or !$upd) { throw "Build must create both Setup.exe and .lsupdate." }
+          @(
+            "$((Get-FileHash $exe.FullName -Algorithm SHA256).Hash.ToLower())  $($exe.Name)",
+            "$((Get-FileHash $upd.FullName -Algorithm SHA256).Hash.ToLower())  $($upd.Name)"
+          ) | Set-Content "$dist/SHA256SUMS.txt" -Encoding utf8
+      - name: Upload Actions artifacts
+        if: steps.source.outputs.found == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: LocalSubAI-Windows-${{ github.run_number }}
+          path: |
+            ${{ env.SOURCE_ROOT }}/dist/LocalSubAI-Setup-*.exe
+            ${{ env.SOURCE_ROOT }}/dist/LocalSubAI-*.lsupdate
+            ${{ env.SOURCE_ROOT }}/dist/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 14
+      - name: Create or update GitHub Release
+        if: steps.source.outputs.found == 'true' && startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $dist = "$env:SOURCE_ROOT/dist"
+          $exe = Get-ChildItem $dist -Filter "LocalSubAI-Setup-*.exe" -File | Select-Object -First 1
+          $upd = Get-ChildItem $dist -Filter "LocalSubAI-*.lsupdate" -File | Select-Object -First 1
+          $sum = "$dist/SHA256SUMS.txt"
+          gh release view $env:GITHUB_REF_NAME --repo $env:GITHUB_REPOSITORY *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $env:GITHUB_REF_NAME $exe.FullName $upd.FullName $sum --clobber --repo $env:GITHUB_REPOSITORY
+          } else {
+            gh release create $env:GITHUB_REF_NAME $exe.FullName $upd.FullName $sum --title "LocalSub AI $env:APP_VERSION" --generate-notes --verify-tag --repo $env:GITHUB_REPOSITORY
+          }
+          if ($LASTEXITCODE -ne 0) { throw "Could not publish GitHub Release." }
