@@ -13,20 +13,20 @@
       "installer": {
         "name": "LocalSubAI-Setup-beta0.1.0.exe",
         "url": "https://github.com/Khanzyoxxreal/Local-AI-subtitle/releases/download/vbeta0.1.0/LocalSubAI-Setup-beta0.1.0.exe",
-        "size": 37122809,
-        "sha256": "179529a63eb27ea329515aad49ff11e3c3f76ece78fc2f2146962e89252a77e6"
+        "size": 37117874,
+        "sha256": "9ff2f18c6b581af2a3c61b6278c850d6ae2eada9945262eaae0a71a9a810460a"
       },
       "update": {
         "name": "LocalSubAI-beta0.1.0.lsupdate",
         "url": "https://github.com/Khanzyoxxreal/Local-AI-subtitle/releases/download/vbeta0.1.0/LocalSubAI-beta0.1.0.lsupdate",
-        "size": 146495,
-        "sha256": "216f54af13a382d085212299d3dae23669c4e83d501f33421e2f9353cc513a5f"
+        "size": 146729,
+        "sha256": "f47250298b12fd4fd7e8d6ce79f57184e6bd19fd68ba749ab4cd2beb9a8577fd"
       },
       "checksums": {
         "name": "SHA256SUMS.txt",
         "url": "https://github.com/Khanzyoxxreal/Local-AI-subtitle/releases/download/vbeta0.1.0/SHA256SUMS.txt",
         "size": 195,
-        "sha256": "8c19bb2b56614381cea1cd897e3f4330f394e0818b8175bff6cdd1cb97e775f5"
+        "sha256": "24ff97aa01b67356848b04c20d23e4cd517040cca975988ae6fc54d89465e784"
       }
     }
   },
