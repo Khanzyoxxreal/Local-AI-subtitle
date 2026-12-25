@@ -86,29 +86,82 @@ jobs:
           }
           $updaterPath = Join-Path $env:SOURCE_ROOT "localsub/core/updater.py"
           $updaterText = [System.IO.File]::ReadAllText($updaterPath)
-          $oldUrl = 'https://api.github.com/repos/{repo}/releases/latest'
-          $newUrl = 'https://api.github.com/repos/{repo}/releases?per_page=20'
-          $oldReturn = '            return release_from_json(json.load(response))'
-          $nl = [Environment]::NewLine
-          $indent = "            "
-          $nested = "                "
-          $newReturn = $indent + "releases = json.load(response)" + $nl +
-            $indent + "if not isinstance(releases, list):" + $nl +
-            $nested + 'raise UpdateError("The GitHub release list is invalid.")' + $nl +
-            $indent + 'eligible = [item for item in releases if isinstance(item, dict) and not item.get("draft")]' + $nl +
-            $indent + "if not eligible:" + $nl +
-            $nested + 'raise UpdateError("No releases were found (private repositories may return the same response).")' + $nl +
-            $indent + 'latest = max(eligible, key=lambda item: str(item.get("published_at") or item.get("created_at") or ""))' + $nl +
-            $indent + "return release_from_json(latest)"
-          if ($updaterText.Contains($oldUrl)) {
-            $updaterText = $updaterText.Replace($oldUrl, $newUrl)
-            if (-not $updaterText.Contains($oldReturn)) { throw "Could not locate the exact release JSON parsing line." }
-            $updaterText = $updaterText.Replace($oldReturn, $newReturn)
-            [System.IO.File]::WriteAllText($updaterPath, $updaterText, [System.Text.UTF8Encoding]::new($false))
-            $needsArchiveUpdate = $true
-          } elseif (-not ($updaterText.Contains($newUrl) -and $updaterText.Contains("eligible = [item for item in releases"))) {
-            throw "Could not update the GitHub release lookup to include beta prereleases."
-          }
+          $checkStart = $updaterText.IndexOf("def check_github(repo: str) -> Release:")
+          $downloadStart = $updaterText.IndexOf("def download_release(", $checkStart)
+          if ($checkStart -lt 0 -or $downloadStart -lt 0) { throw "Could not locate the GitHub release checker in updater.py." }
+          $checkLines = @(
+            'def check_github(repo: str) -> Release:'
+            '    """Check the newest stable or prerelease release on GitHub."""'
+            '    repo = normalize_repo(repo)'
+            '    try:'
+            '        with _open(f"{_RAW}/{repo}/HEAD/updates/latest.json") as response:'
+            '            return release_from_manifest(json.load(response), repo)'
+            '    except UpdateError:'
+            '        raise'
+            '    except (OSError, ValueError, AttributeError, TypeError) as exc:'
+            '        if getattr(exc, "code", None) != 404:'
+            '            raise UpdateError(f"Could not check for updates: {exc}") from exc'
+            '    url = f"https://api.github.com/repos/{repo}/releases?per_page=20"'
+            '    try:'
+            '        with _open(url) as response:'
+            '            releases = json.load(response)'
+            '        if not isinstance(releases, list):'
+            '            raise UpdateError("The GitHub release list is invalid.")'
+            '        eligible = [item for item in releases if isinstance(item, dict) and not item.get("draft")]'
+            '        if not eligible:'
+            '            raise UpdateError("No releases were found (private repositories may return the same response).")'
+            '        latest = max(eligible, key=lambda item: str(item.get("published_at") or item.get("created_at") or ""))'
+            '        return release_from_json(latest)'
+            '    except UpdateError:'
+            '        raise'
+            '    except (OSError, ValueError, KeyError) as exc:'
+            '        if getattr(exc, "code", None) == 404:'
+            '            raise UpdateError("No releases were found (private repositories may return the same response).") from exc'
+            '        raise UpdateError(f"Could not check for updates: {exc}") from exc'
+            ''
+          )
+          $checkFunction = [string]::Join([Environment]::NewLine, $checkLines)
+          $updaterText = $updaterText.Substring(0, $checkStart) + $checkFunction + [Environment]::NewLine + [Environment]::NewLine + $updaterText.Substring($downloadStart)
+          $compareStart = $updaterText.IndexOf("def is_newer(")
+          $safeNameStart = $updaterText.IndexOf("def _safe_name(", $compareStart)
+          if ($compareStart -lt 0 -or $safeNameStart -lt 0) { throw "Could not locate the app version comparison function." }
+          $compareLines = @(
+            'def is_newer(candidate: str, current: str = __version__) -> bool:'
+            '    candidate_text = str(candidate).strip().lower().removeprefix("v")'
+            '    current_text = str(current).strip().lower().removeprefix("v")'
+            '    candidate_beta = candidate_text.startswith("beta")'
+            '    current_beta = current_text.startswith("beta")'
+            '    if candidate_beta != current_beta:'
+            '        return True'
+            '    return boot.parse_version(candidate) > boot.parse_version(current)'
+            ''
+          )
+          $compareFunction = [string]::Join([Environment]::NewLine, $compareLines)
+          $updaterText = $updaterText.Substring(0, $compareStart) + $compareFunction + [Environment]::NewLine + [Environment]::NewLine + $updaterText.Substring($safeNameStart)
+          [System.IO.File]::WriteAllText($updaterPath, $updaterText, [System.Text.UTF8Encoding]::new($false))
+          $bootPath = Join-Path $env:SOURCE_ROOT "localsub_boot.py"
+          $bootText = [System.IO.File]::ReadAllText($bootPath)
+          $parseStart = $bootText.IndexOf("def parse_version(")
+          $stateStart = $bootText.IndexOf("def read_state(", $parseStart)
+          if ($parseStart -lt 0 -or $stateStart -lt 0) { throw "Could not locate the bootstrap version parser." }
+          $parseLines = @(
+            'def parse_version(text: str) -> tuple[int, int, int]:'
+            '    value = str(text).strip().lower()'
+            '    if value.startswith("v"):'
+            '        value = value[1:]'
+            '    beta = re.fullmatch(r"beta(\d{1,4})\.(\d{1,4})\.(\d{1,4})", value)'
+            '    if beta:'
+            '        return tuple(int(part) for part in beta.groups())'
+            '    match = re.fullmatch(r"(\d{1,4})\.(\d{1,4})\.(\d{1,4})", value)'
+            '    if not match:'
+            '        raise ValueError(f"Invalid version: {text!r}")'
+            '    return tuple(int(part) for part in match.groups())'
+            ''
+          )
+          $parseFunction = [string]::Join([Environment]::NewLine, $parseLines)
+          $bootText = $bootText.Substring(0, $parseStart) + $parseFunction + [Environment]::NewLine + [Environment]::NewLine + $bootText.Substring($stateStart)
+          [System.IO.File]::WriteAllText($bootPath, $bootText, [System.Text.UTF8Encoding]::new($false))
+          $needsArchiveUpdate = $true
           [System.IO.File]::WriteAllText($buildScript, $buildText, [System.Text.UTF8Encoding]::new($false))
           $textExtensions = @(".py", ".toml", ".cfg", ".ini", ".nsi", ".spec", ".json", ".yaml", ".yml", ".txt", ".md", ".xml")
           Get-ChildItem -Path $env:SOURCE_ROOT -Recurse -File | Where-Object { $textExtensions -contains $_.Extension.ToLowerInvariant() } | ForEach-Object {
