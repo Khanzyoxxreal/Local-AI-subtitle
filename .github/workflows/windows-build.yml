@@ -106,6 +106,10 @@ jobs:
           Get-ChildItem -Path "$env:SOURCE_ROOT/localsub" -Recurse -File -Filter "*.py" |
             Select-String -Pattern "__version__|packaging\.version|Version\(|version\.parse|latest_version|current_version|compare.*version|version.*compare" -Context 1,2 |
             ForEach-Object { $_.ToString() }
+          Write-Host "=== packaging/make_launcher.py ==="
+          Get-Content "$env:SOURCE_ROOT/packaging/make_launcher.py"
+          Write-Host "=== localsub/core/updater.py ==="
+          Get-Content "$env:SOURCE_ROOT/localsub/core/updater.py"
       - if: steps.source.outputs.found == 'true'
         uses: actions/setup-python@v5
         with:
