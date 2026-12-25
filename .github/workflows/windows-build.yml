@@ -63,8 +63,17 @@ jobs:
               git -C $env:SOURCE_ROOT init --quiet
               if ($LASTEXITCODE -ne 0) { throw "Could not initialize source patch workspace." }
             }
-            git -C $env:SOURCE_ROOT apply --recount --ignore-whitespace --whitespace=nowarn $patchPath
-            if ($LASTEXITCODE -ne 0) { throw "Could not apply the beta0.1.0 runtime patch." }
+            $patchText = [System.IO.File]::ReadAllText($patchPath)
+            $sections = [regex]::Split($patchText, '(?m)(?=^--- a/)')
+            $partNumber = 0
+            foreach ($section in $sections) {
+              if (-not $section.StartsWith("--- a/")) { continue }
+              $partNumber++
+              $partPath = Join-Path $env:RUNNER_TEMP ("beta0.1.0-part-" + $partNumber + ".patch")
+              [System.IO.File]::WriteAllText($partPath, $section, [System.Text.UTF8Encoding]::new($false))
+              git -C $env:SOURCE_ROOT apply --recount --ignore-whitespace --whitespace=nowarn $partPath
+              if ($LASTEXITCODE -ne 0) { throw "Could not apply source patch section $partNumber." }
+            }
             if ($createdGit -and (Test-Path $gitDir)) { Remove-Item $gitDir -Recurse -Force }
           }
           $updaterPath = Join-Path $env:SOURCE_ROOT "localsub/core/updater.py"
