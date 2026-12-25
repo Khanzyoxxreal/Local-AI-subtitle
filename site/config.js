@@ -1,1 +1,1 @@
-window.LOCALSUB_UPDATE_CONFIG = Object.freeze({owner:"Khanzyoxx",repository:"Local-AI-subtitle",sourceVersion:"3.5.0"});
+window.LOCALSUB_UPDATE_CONFIG = Object.freeze({owner:"Khanzyoxxreal",repository:"Local-AI-subtitle",sourceVersion:"3.5.0"});
