@@ -107,7 +107,7 @@
  
  import logging
  import threading
--from dataclasses import replace
+ from dataclasses import replace
  from pathlib import Path
  
 -from PySide6.QtCore import Signal
