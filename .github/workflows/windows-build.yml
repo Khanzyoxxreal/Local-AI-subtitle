@@ -59,6 +59,13 @@ jobs:
           }
           $sourceText = [regex]::Replace($sourceText, '(__version__\s*=\s*)["''][^"'']+["'']', ('$1"' + $targetVersion + '"'), 1)
           [System.IO.File]::WriteAllText($init, $sourceText, [System.Text.UTF8Encoding]::new($false))
+          $buildScript = Join-Path $env:SOURCE_ROOT "packaging/build_installer.py"
+          $buildText = [System.IO.File]::ReadAllText($buildScript)
+          $launcherCall = 'if not make_launcher.build(work / "app" / "LocalSubAI.exe", version, work):'
+          $patchedCall = 'resource_version = version.removeprefix("beta")' + [Environment]::NewLine + '    if not make_launcher.build(work / "app" / "LocalSubAI.exe", resource_version, work):'
+          if (-not $buildText.Contains($launcherCall)) { throw "Could not locate the launcher build call to adapt Windows numeric file metadata." }
+          $buildText = $buildText.Replace($launcherCall, $patchedCall)
+          [System.IO.File]::WriteAllText($buildScript, $buildText, [System.Text.UTF8Encoding]::new($false))
           $textExtensions = @(".py", ".toml", ".cfg", ".ini", ".nsi", ".spec", ".json", ".yaml", ".yml", ".txt", ".md", ".xml")
           Get-ChildItem -Path $env:SOURCE_ROOT -Recurse -File | Where-Object { $textExtensions -contains $_.Extension.ToLowerInvariant() } | ForEach-Object {
             $p = $_.FullName
