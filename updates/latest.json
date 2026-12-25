@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "product": "LocalSub AI",
+  "website": "https://khanzyoxxreal.github.io/Local-AI-subtitle/",
+  "latest": {
+    "version": "beta0.1.0",
+    "channel": "beta",
+    "published_at": "2026-12-25T11:37:57Z",
+    "enabled": true,
+    "title": "LocalSub AI beta0.1.0",
+    "notes": "LocalSub AI beta0.1.0 introduces a website-managed update channel.\n\n- The app checks the official Update Center for the latest version and release notes.\n- Version comparison recognises alpha, beta, release-candidate (rc), and stable versions.\n- The update page is simplified and links directly to the official Update Center.\n- Whisper transcription safeguards and subtitle timestamp validation are included in this beta.",
+    "assets": {
+      "installer": {
+        "name": "LocalSubAI-Setup-beta0.1.0.exe",
+        "url": "https://github.com/Khanzyoxxreal/Local-AI-subtitle/releases/download/vbeta0.1.0/LocalSubAI-Setup-beta0.1.0.exe",
+        "size": 37122809,
+        "sha256": "179529a63eb27ea329515aad49ff11e3c3f76ece78fc2f2146962e89252a77e6"
+      },
+      "update": {
+        "name": "LocalSubAI-beta0.1.0.lsupdate",
+        "url": "https://github.com/Khanzyoxxreal/Local-AI-subtitle/releases/download/vbeta0.1.0/LocalSubAI-beta0.1.0.lsupdate",
+        "size": 146495,
+        "sha256": "216f54af13a382d085212299d3dae23669c4e83d501f33421e2f9353cc513a5f"
+      },
+      "checksums": {
+        "name": "SHA256SUMS.txt",
+        "url": "https://github.com/Khanzyoxxreal/Local-AI-subtitle/releases/download/vbeta0.1.0/SHA256SUMS.txt",
+        "size": 195,
+        "sha256": "8c19bb2b56614381cea1cd897e3f4330f394e0818b8175bff6cdd1cb97e775f5"
+      }
+    }
+  },
+  "history": []
+}
