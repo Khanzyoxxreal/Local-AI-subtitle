@@ -8,7 +8,7 @@ Không dùng .lsupdate để cài lần đầu. Gói update chỉ chứa mã ứ
 
 ## Bật tự kiểm tra trong app
 1. Mở LocalSub AI → **Updates**.
-2. Nhập `Khanzyoxx/Local-AI-subtitle` vào **Optional GitHub fallback**.
+2. Nhập `Khanzyoxxreal/Local-AI-subtitle` vào **Optional GitHub fallback**.
 3. Bật **Check for updates automatically at startup**.
 4. Nhấn **Check for updates** để thử ngay.
 
@@ -27,9 +27,9 @@ Upload file source ZIP tại thư mục gốc với tên chính xác `LocalSubAI
 Tag phải khớp version trong source, nếu không workflow sẽ dừng.
 
 ## GitHub Pages
-Vào **Settings → Pages → Build and deployment → Source: GitHub Actions**. Workflow deploy website từ thư mục `site/`. Sau khi deploy thành công, URL là:
+Vào **Settings → Pages → Build and deployment → Source: GitHub Actions**. Workflow deploy website từ thư mục `site/`. Sau khi deploy thành công, URL dự kiến là:
 
-`https://khanzyoxx.github.io/Local-AI-subtitle/`
+`https://khanzyoxxreal.github.io/Local-AI-subtitle/`
 
 Website đọc GitHub Releases công khai, không cần token. Người phát hành không upload file vào website; EXE và LSUPDATE được đính kèm vào Release và trang tự tạo link tải.
 
