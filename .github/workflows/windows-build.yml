@@ -41,7 +41,7 @@ jobs:
           } elseif ((Test-Path "$root/localsub/__init__.py") -and (Test-Path "$root/packaging/build_installer.py")) {
             $src = $root
           } else {
-            if ($env:GITHUB_REF -like "refs/tags/v*") { throw "Upload LocalSubAI-source.zip to repository root before creating a version tag." }
+            if ($env:GITHUB_REF -like "refs/tags/v*") { throw "The internal build source archive is missing from .github/build/." }
             "found=false" >> $env:GITHUB_OUTPUT
             Write-Host "Source ZIP is not present. Skipping Windows build for this website-only commit."
             exit 0
@@ -63,7 +63,7 @@ jobs:
               git -C $env:SOURCE_ROOT init --quiet
               if ($LASTEXITCODE -ne 0) { throw "Could not initialize source patch workspace." }
             }
-            git -C $env:SOURCE_ROOT apply --whitespace=nowarn $patchPath
+            git -C $env:SOURCE_ROOT apply --ignore-whitespace --whitespace=nowarn $patchPath
             if ($LASTEXITCODE -ne 0) { throw "Could not apply the beta0.1.0 runtime patch." }
             if ($createdGit -and (Test-Path $gitDir)) { Remove-Item $gitDir -Recurse -Force }
           }
