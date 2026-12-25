@@ -76,6 +76,15 @@ jobs:
           if ($updated -ne $sourceText) {
             [System.IO.File]::WriteAllText($init, $updated, [System.Text.UTF8Encoding]::new($false))
           }
+          $textExtensions = @(".py", ".bat", ".toml", ".cfg", ".ini", ".nsi", ".spec", ".json", ".yaml", ".yml", ".txt", ".md", ".xml")
+          Get-ChildItem -Path $env:SOURCE_ROOT -Recurse -File | Where-Object { $textExtensions -contains $_.Extension.ToLowerInvariant() } | ForEach-Object {
+            $path = $_.FullName
+            $text = [System.IO.File]::ReadAllText($path)
+            $changed = [regex]::Replace($text, '(?<![A-Za-z0-9])3\.5\.0(?![A-Za-z0-9])', $targetVersion)
+            if ($changed -ne $text) {
+              [System.IO.File]::WriteAllText($path, $changed, [System.Text.UTF8Encoding]::new($false))
+            }
+          }
           if ($env:SOURCE_ARCHIVE) {
             $archiveRoot = $env:SOURCE_ARCHIVE_ROOT
             $oldRoot = $env:SOURCE_ROOT
