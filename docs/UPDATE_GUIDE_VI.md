@@ -4,6 +4,8 @@
 - `LocalSubAI-Setup-X.Y.Z.exe`: cài lần đầu, cài lại hoặc nâng cấp runtime. Chạy file Setup trên Windows 10/11 64-bit.
 - `LocalSubAI-X.Y.Z.lsupdate`: cập nhật cho app đã cài và runtime tương thích. Mở **Updates → Choose update package**, chọn file, xác nhận và khởi động lại.
 
+**Lưu ý chuyển phiên bản đầu tiên:** nếu máy đang dùng bản `3.5.0` hoặc một bản cũ trước beta, hãy chạy `LocalSubAI-Setup-beta0.1.0.exe` một lần để chuyển sang beta. Updater cũ chưa hiểu tag `vbeta...`, nên không thể nhận bản beta qua nút kiểm tra cập nhật hoặc cài gói `.lsupdate`. Sau khi cài beta0.1.0, có thể dùng `.lsupdate` cho các bản beta tương thích tiếp theo.
+
 Không dùng .lsupdate để cài lần đầu. Gói update chỉ chứa mã ứng dụng trong `localsub/`, không chứa runtime cài đặt đầy đủ.
 
 ## Bật tự kiểm tra trong app
