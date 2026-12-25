@@ -19,7 +19,7 @@ The website source files are in `site/`. The repository-root `index.html` points
 
 Upload the supplied source archive to the repository root using the exact name `LocalSubAI-source.zip`. The workflow also accepts extracted source at the repository root. A push to `main` builds the installer and update package and stores them as a 14-day Actions artifact.
 
-To publish a release, the tag must match `localsub/__init__.py`, for example `v3.5.0` for source version `3.5.0`. Push the tag after the main-branch build succeeds. GitHub Actions then builds and attaches the EXE, LSUPDATE and `SHA256SUMS.txt` to the GitHub Release.
+The Windows workflow currently sets the application version to `beta0.1.0` in the source archive and app package. After a successful build on `main`, it creates or updates the prerelease `vbeta0.1.0` and attaches the EXE, LSUPDATE and `SHA256SUMS.txt`. The source archive is updated in the repository so future builds use the same app version.
 
 ## App update settings
 
