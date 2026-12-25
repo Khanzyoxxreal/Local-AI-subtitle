@@ -122,8 +122,8 @@
 +        raise
 +    except (OSError, ValueError, TypeError) as exc:
 +        raise UpdateError(f"Could not read update information from the website: {exc}") from exc
-
-
+ 
+ 
 --- a/localsub/ui/main_window.py
 +++ b/localsub/ui/main_window.py
 @@ -164,7 +164,7 @@
@@ -303,8 +303,8 @@
 +    rank = {"alpha": 0, "beta": 1, "rc": 2, "stable": 3}[channel]
 +    prerelease_number = int(suffix_number or 0) if suffix else 0
 +    return int(major), int(minor), int(patch), rank, prerelease_number
-
-
+ 
+ 
 --- a/tests/test_updater.py
 +++ b/tests/test_updater.py
 @@ -53,7 +53,7 @@
