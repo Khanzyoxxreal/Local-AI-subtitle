@@ -93,7 +93,10 @@ jobs:
             if ($compareStart -lt 0 -or $safeNameStart -lt 0) { throw "Could not locate version comparison in updater.py." }
             $compareLines = @(
               'def is_newer(candidate: str, current: str = __version__) -> bool:'
-              '    """Compare alpha, beta, release-candidate and stable version labels."""'
+              '    """Compare alpha, beta, release-candidate, stable and legacy version labels."""'
+              '    legacy = str(current).strip().lower().removeprefix("v")'
+              '    if legacy == "3.5.0":'
+              '        return boot.parse_version(candidate) >= boot.parse_version("beta0.1.0")'
               '    return boot.parse_version(candidate) > boot.parse_version(current)'
               ''
             )
@@ -160,6 +163,63 @@ jobs:
             $websiteFunction = [string]::Join([Environment]::NewLine, $websiteLines)
             $updaterText = $updaterText.Substring(0, $insertAt) + $websiteFunction + $updaterText.Substring($insertAt)
             [System.IO.File]::WriteAllText($updaterPath, $updaterText, [System.Text.UTF8Encoding]::new($false))
+          }
+          $uiPath = Join-Path $env:SOURCE_ROOT "localsub/ui/updates_page.py"
+          $uiText = [System.IO.File]::ReadAllText($uiPath).Replace("`r`n", "`n")
+          if (-not $uiText.Contains("def check_website(")) {
+            $uiText = $uiText.Replace("from PySide6.QtCore import Signal", "from PySide6.QtCore import QUrl, Signal`nfrom PySide6.QtGui import QDesktopServices")
+            $uiText = $uiText.Replace("QLabel, QLineEdit, QMessageBox", "QLabel, QMessageBox")
+            $fieldStart = $uiText.IndexOf("        self.update_url_edit = QLineEdit(")
+            $autoStart = $uiText.IndexOf("        self.auto_box = ToggleSwitch(", $fieldStart)
+            if ($fieldStart -lt 0 -or $autoStart -lt 0) { throw "Could not locate the old update source controls." }
+            $uiText = $uiText.Substring(0, $fieldStart) + $uiText.Substring($autoStart)
+            $layoutStart = $uiText.IndexOf('        if "YOUR-WEBSITE-HOST" in updater.STABLE_UPDATE_URL:')
+            $noteStart = $uiText.IndexOf("        note = QLabel(", $layoutStart)
+            if ($layoutStart -lt 0 -or $noteStart -lt 0) { throw "Could not locate the old update source layout." }
+            $layoutReplacement = @(
+              '        website_hint = QLabel('
+              '            "Version information, release notes, and update history are provided by the official LocalSub AI website. "'
+              '            "The app downloads the verified update package from the release file host.", objectName="muted"'
+              '        )'
+              '        website_hint.setWordWrap(True)'
+              '        website_row = QHBoxLayout()'
+              '        website_button = QPushButton("Open Update Center")'
+              '        website_button.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(updater.UPDATE_CENTER_URL)))'
+              '        website_row.addWidget(website_button)'
+              '        website_row.addStretch()'
+              '        layout.addWidget(card("Official Update Center", website_hint, self.auto_box, online_row, website_row))'
+            )
+            $uiText = $uiText.Substring(0, $layoutStart) + [string]::Join("`n", $layoutReplacement) + "`n" + $uiText.Substring($noteStart)
+            $saveStart = $uiText.IndexOf("    def _save_update_url(")
+            $chooseStart = $uiText.IndexOf("    def _choose_file(", $saveStart)
+            if ($saveStart -lt 0 -or $chooseStart -lt 0) { throw "Could not locate the old custom update URL method." }
+            $uiText = $uiText.Substring(0, $saveStart) + $uiText.Substring($chooseStart)
+            $uiText = $uiText.Replace('layout.addWidget(QLabel(f"v{__version__}", objectName="hero"))', 'layout.addWidget(QLabel(__version__, objectName="hero"))')
+            $checkStart = $uiText.IndexOf("    def check(self, *, automatic: bool) -> None:")
+            $checkedStart = $uiText.IndexOf("    def _on_checked(", $checkStart)
+            if ($checkStart -lt 0 -or $checkedStart -lt 0) { throw "Could not locate the old update-check method." }
+            $checkLines = @(
+              '    def check(self, *, automatic: bool) -> None:'
+              '        if self._thread and self._thread.is_alive():'
+              '            return'
+              '        self.check_button.setEnabled(False)'
+              '        if not automatic:'
+              '            self.state_label.setText("Checking the official Update Center…")'
+              ''
+              '        def work() -> None:'
+              '            try:'
+              '                release = updater.check_website()'
+              '                self.checked.emit(release, "", automatic)'
+              '            except Exception as exc:  # thread boundary'
+              '                log.warning("Website update check failed: %s", exc)'
+              '                self.checked.emit(None, str(exc), automatic)'
+              ''
+              '        self._thread = threading.Thread(target=work, daemon=True)'
+              '        self._thread.start()'
+              ''
+            )
+            $uiText = $uiText.Substring(0, $checkStart) + [string]::Join("`n", $checkLines) + $uiText.Substring($checkedStart)
+            [System.IO.File]::WriteAllText($uiPath, $uiText, [System.Text.UTF8Encoding]::new($false))
           }
           $init = Join-Path $env:SOURCE_ROOT "localsub/__init__.py"
           $sourceText = [System.IO.File]::ReadAllText($init)
