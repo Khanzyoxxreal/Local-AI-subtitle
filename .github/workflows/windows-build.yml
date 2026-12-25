@@ -16,6 +16,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   build-windows:
+    if: github.actor != 'github-actions[bot]'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -34,6 +35,8 @@ jobs:
             } | Select-Object -First 1
             if (-not $candidate) { throw "LocalSubAI-source.zip has no valid project root." }
             $src = $candidate.FullName
+            "SOURCE_ARCHIVE=$zip" >> $env:GITHUB_ENV
+            "SOURCE_ARCHIVE_ROOT=$dest" >> $env:GITHUB_ENV
           } elseif ((Test-Path "$root/localsub/__init__.py") -and (Test-Path "$root/packaging/build_installer.py")) {
             $src = $root
           } else {
@@ -44,6 +47,65 @@ jobs:
           }
           "found=true" >> $env:GITHUB_OUTPUT
           "SOURCE_ROOT=$src" >> $env:GITHUB_ENV
+      - name: Apply beta version to app source
+        if: steps.source.outputs.found == 'true'
+        shell: pwsh
+        run: |
+          $targetVersion = "beta0.1.0"
+          $init = Join-Path $env:SOURCE_ROOT "localsub/__init__.py"
+          $sourceText = [System.IO.File]::ReadAllText($init)
+          if ($sourceText -notmatch '__version__\s*=\s*["''][^"'']+["'']') {
+            throw "Could not find __version__ in localsub/__init__.py."
+          }
+          $sourceText = [regex]::Replace($sourceText, '(__version__\s*=\s*)["''][^"'']+["'']', ('$1"' + $targetVersion + '"'), 1)
+          [System.IO.File]::WriteAllText($init, $sourceText, [System.Text.UTF8Encoding]::new($false))
+          $textExtensions = @(".py", ".toml", ".cfg", ".ini", ".nsi", ".spec", ".json", ".yaml", ".yml", ".txt", ".md", ".xml")
+          Get-ChildItem -Path $env:SOURCE_ROOT -Recurse -File | Where-Object { $textExtensions -contains $_.Extension.ToLowerInvariant() } | ForEach-Object {
+            $p = $_.FullName
+            $t = [System.IO.File]::ReadAllText($p)
+            $updated = [regex]::Replace($t, '(?<![A-Za-z0-9])3\.5\.0(?![A-Za-z0-9])', $targetVersion)
+            if ($updated -ne $t) { [System.IO.File]::WriteAllText($p, $updated, [System.Text.UTF8Encoding]::new($false)) }
+          }
+          if ($env:SOURCE_ARCHIVE) {
+            $oldRoot = $env:SOURCE_ROOT
+            $newRoot = Join-Path $env:SOURCE_ARCHIVE_ROOT "LocalSubAI-beta0.1.0"
+            if ($oldRoot -ne $newRoot) {
+              if (Test-Path $newRoot) { Remove-Item $newRoot -Recurse -Force }
+              Move-Item -LiteralPath $oldRoot -Destination $newRoot
+              $env:SOURCE_ROOT = $newRoot
+              "SOURCE_ROOT=$newRoot" >> $env:GITHUB_ENV
+            }
+            Add-Type -AssemblyName System.IO.Compression.FileSystem
+            $newZip = Join-Path $env:RUNNER_TEMP "LocalSubAI-source-beta0.1.0.zip"
+            if (Test-Path $newZip) { Remove-Item $newZip -Force }
+            [System.IO.Compression.ZipFile]::CreateFromDirectory($env:SOURCE_ARCHIVE_ROOT, $newZip)
+            Copy-Item -LiteralPath $newZip -Destination $env:SOURCE_ARCHIVE -Force
+            Push-Location $env:GITHUB_WORKSPACE
+            try {
+              git config user.name "github-actions[bot]"
+              git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+              git add -- LocalSubAI-source.zip
+              git diff --cached --quiet
+              if ($LASTEXITCODE -ne 0) {
+                git commit -m "Update LocalSub AI source to beta0.1.0"
+                if ($LASTEXITCODE -ne 0) { throw "Could not commit the updated source archive." }
+                git push origin HEAD:main
+                if ($LASTEXITCODE -ne 0) { throw "Could not push the updated source archive." }
+              }
+              $releaseTarget = (git rev-parse HEAD).Trim()
+              "RELEASE_TARGET=$releaseTarget" >> $env:GITHUB_ENV
+            } finally { Pop-Location }
+          } else {
+            "RELEASE_TARGET=$env:GITHUB_SHA" >> $env:GITHUB_ENV
+          }
+          Write-Host "Normalized app version to $targetVersion."
+      - name: Inspect app version handling
+        if: steps.source.outputs.found == 'true'
+        shell: pwsh
+        run: |
+          Get-ChildItem -Path "$env:SOURCE_ROOT/localsub" -Recurse -File -Filter "*.py" |
+            Select-String -Pattern "__version__|packaging\.version|Version\(|version\.parse|latest_version|current_version|compare.*version|version.*compare" -Context 1,2 |
+            ForEach-Object { $_.ToString() }
       - if: steps.source.outputs.found == 'true'
         uses: actions/setup-python@v5
         with:
@@ -126,6 +188,8 @@ jobs:
           if ($LASTEXITCODE -eq 0) {
             gh release upload $tag $exe.FullName $upd.FullName $sum --clobber --repo $env:GITHUB_REPOSITORY
           } else {
-            gh release create $tag $exe.FullName $upd.FullName $sum --title "LocalSub AI $env:APP_VERSION" --generate-notes --target $env:GITHUB_SHA --repo $env:GITHUB_REPOSITORY
+            $releaseArgs = @("release", "create", $tag, $exe.FullName, $upd.FullName, $sum, "--title", "LocalSub AI $env:APP_VERSION", "--generate-notes", "--target", $env:RELEASE_TARGET, "--repo", $env:GITHUB_REPOSITORY)
+            if ($tag -like "vbeta*") { $releaseArgs += "--prerelease" }
+            gh @releaseArgs
           }
           if ($LASTEXITCODE -ne 0) { throw "Could not publish GitHub Release." }
