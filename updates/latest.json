@@ -10,23 +10,23 @@
     "title": "LocalSub AI beta0.1.0",
     "notes": "LocalSub AI beta0.1.0 introduces a website-managed update channel.\n\n- The app checks the official Update Center for the latest version and release notes.\n- Version comparison recognises alpha, beta, release-candidate (rc), and stable versions.\n- The update page is simplified and links directly to the official Update Center.\n- Whisper transcription safeguards and subtitle timestamp validation are included in this beta.",
     "assets": {
-      "installer": {
-        "name": "LocalSubAI-Setup-beta0.1.0.exe",
-        "url": "https://github.com/Khanzyoxxreal/Local-AI-subtitle/releases/download/vbeta0.1.0/LocalSubAI-Setup-beta0.1.0.exe",
-        "size": 37117874,
-        "sha256": "9ff2f18c6b581af2a3c61b6278c850d6ae2eada9945262eaae0a71a9a810460a"
-      },
       "update": {
-        "name": "LocalSubAI-beta0.1.0.lsupdate",
-        "url": "https://github.com/Khanzyoxxreal/Local-AI-subtitle/releases/download/vbeta0.1.0/LocalSubAI-beta0.1.0.lsupdate",
         "size": 146729,
-        "sha256": "f47250298b12fd4fd7e8d6ce79f57184e6bd19fd68ba749ab4cd2beb9a8577fd"
+        "sha256": "70374eb907469f4ca7f8c5317bd19a71b5fbcaadc289d2ff206296d7178a7b60",
+        "name": "LocalSubAI-beta0.1.0.lsupdate",
+        "url": "https://github.com/Khanzyoxxreal/Local-AI-subtitle/releases/download/vbeta0.1.0/LocalSubAI-beta0.1.0.lsupdate"
+      },
+      "installer": {
+        "size": 37127838,
+        "sha256": "5da98227d6f2e0ecacd3fb0dc20b3b89d37c90f535628869fb1ab270c7c4b4c1",
+        "name": "LocalSubAI-Setup-beta0.1.0.exe",
+        "url": "https://github.com/Khanzyoxxreal/Local-AI-subtitle/releases/download/vbeta0.1.0/LocalSubAI-Setup-beta0.1.0.exe"
       },
       "checksums": {
-        "name": "SHA256SUMS.txt",
-        "url": "https://github.com/Khanzyoxxreal/Local-AI-subtitle/releases/download/vbeta0.1.0/SHA256SUMS.txt",
         "size": 195,
-        "sha256": "24ff97aa01b67356848b04c20d23e4cd517040cca975988ae6fc54d89465e784"
+        "sha256": "47c4d001d1deb9f675bc22d919e6a87e1dc07c7708ef3d6d4fcf399a9333568e",
+        "name": "SHA256SUMS.txt",
+        "url": "https://github.com/Khanzyoxxreal/Local-AI-subtitle/releases/download/vbeta0.1.0/SHA256SUMS.txt"
       }
     }
   },
