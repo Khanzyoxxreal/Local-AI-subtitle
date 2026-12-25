@@ -89,18 +89,20 @@ jobs:
           $oldUrl = 'https://api.github.com/repos/{repo}/releases/latest'
           $newUrl = 'https://api.github.com/repos/{repo}/releases?per_page=20'
           $oldReturn = '            return release_from_json(json.load(response))'
-          $newReturn = @'
-              releases = json.load(response)
-              if not isinstance(releases, list):
-                  raise UpdateError("The GitHub release list is invalid.")
-              eligible = [item for item in releases if isinstance(item, dict) and not item.get("draft")]
-              if not eligible:
-                  raise UpdateError("No releases were found (private repositories may return the same response).")
-              latest = max(eligible, key=lambda item: str(item.get("published_at") or item.get("created_at") or ""))
-              return release_from_json(latest)
-          '@.TrimEnd()
+          $nl = [Environment]::NewLine
+          $indent = "            "
+          $nested = "                "
+          $newReturn = $indent + "releases = json.load(response)" + $nl +
+            $indent + "if not isinstance(releases, list):" + $nl +
+            $nested + 'raise UpdateError("The GitHub release list is invalid.")' + $nl +
+            $indent + 'eligible = [item for item in releases if isinstance(item, dict) and not item.get("draft")]' + $nl +
+            $indent + "if not eligible:" + $nl +
+            $nested + 'raise UpdateError("No releases were found (private repositories may return the same response).")' + $nl +
+            $indent + 'latest = max(eligible, key=lambda item: str(item.get("published_at") or item.get("created_at") or ""))' + $nl +
+            $indent + "return release_from_json(latest)"
           if ($updaterText.Contains($oldUrl)) {
             $updaterText = $updaterText.Replace($oldUrl, $newUrl)
+            if (-not $updaterText.Contains($oldReturn)) { throw "Could not locate the exact release JSON parsing line." }
             $updaterText = $updaterText.Replace($oldReturn, $newReturn)
             [System.IO.File]::WriteAllText($updaterPath, $updaterText, [System.Text.UTF8Encoding]::new($false))
             $needsArchiveUpdate = $true
