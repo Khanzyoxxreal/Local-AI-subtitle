@@ -12,19 +12,15 @@ Không dùng .lsupdate để cài lần đầu. Gói update chỉ chứa mã ứ
 3. Bật **Check for updates automatically at startup**.
 4. Nhấn **Check for updates** để thử ngay.
 
-App kiểm tra khi khởi động (nếu bật) hoặc khi người dùng nhấn nút. Bản 3.5.0 chưa có push notification tức thời khi ứng dụng đang mở.
+App kiểm tra khi khởi động (nếu bật) hoặc khi người dùng nhấn nút. Bản beta0.1.0 chưa có push notification tức thời khi ứng dụng đang mở.
 
 ## Đưa mã nguồn vào repository
 Upload file source ZIP tại thư mục gốc với tên chính xác `LocalSubAI-source.zip`. Workflow chấp nhận ZIP chứa một thư mục gốc dự án có `localsub/__init__.py` và `packaging/build_installer.py`. Mỗi push vào main sẽ tạo artifact Windows EXE, LSUPDATE và checksum nếu build thành công.
 
 ## Phát hành phiên bản
-1. Tăng `__version__` trong `localsub/__init__.py`, ví dụ `3.6.0`.
-2. Cập nhật ghi chú phát hành.
-3. Thay source ZIP trong repository bằng mã nguồn mới và đợi build trên main thành công.
-4. Tạo và push tag trùng version, ví dụ `git tag v3.6.0 && git push origin v3.6.0`.
-5. GitHub Actions dùng Windows runner để chạy `packaging/build_installer.py`, kiểm tra có đủ EXE và LSUPDATE, tạo `SHA256SUMS.txt`, rồi tự đính kèm cả ba file vào GitHub Release.
+Phiên bản hiện tại được workflow đồng bộ là `beta0.1.0`. Sau khi build thành công trên `main`, GitHub Actions tự tạo hoặc cập nhật prerelease `vbeta0.1.0`, kèm bộ cài EXE, gói LSUPDATE và `SHA256SUMS.txt`. Workflow cũng cập nhật source ZIP trong repository để mã nguồn và file phát hành cùng phiên bản.
 
-Tag phải khớp version trong source, nếu không workflow sẽ dừng.
+Khi chuyển sang một phiên bản khác trong tương lai, cần đổi biến phiên bản trong workflow, source `localsub/__init__.py`, phần ghi chú phát hành và trang Update Center cho đồng nhất.
 
 ## GitHub Pages
 Vào **Settings → Pages → Build and deployment → Source: GitHub Actions**. Workflow deploy website từ thư mục `site/`. Sau khi deploy thành công, URL dự kiến là:
