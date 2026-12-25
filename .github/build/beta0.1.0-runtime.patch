@@ -230,7 +230,12 @@
      def _choose_file(self) -> None:
          name, _ = QFileDialog.getOpenFileName(
 @@ -176,34 +148,18 @@
-             self.state_label.setText("Checking your HTTPS update source…")
+ -        settings = self._store.load()
+-        repo = self.repo_edit.text().strip()
+-        custom_url = settings.update_url
+-        if not repo or custom_url:
+-            if not automatic:
+-                self.state_label.setText("Checking your HTTPS update source…")
          if self._thread and self._thread.is_alive():
              return
          self.check_button.setEnabled(False)
