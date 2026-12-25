@@ -2,6 +2,11 @@ name: Windows Build and Release
 on:
   push:
     branches: [main]
+    paths:
+      - "LocalSubAI-source.zip"
+      - "localsub/**"
+      - "packaging/**"
+      - ".github/workflows/windows-build.yml"
     tags: ["v*"]
   workflow_dispatch:
 permissions:
@@ -107,7 +112,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
       - name: Create or update GitHub Release
-        if: steps.source.outputs.found == 'true' && startsWith(github.ref, 'refs/tags/v')
+        if: steps.source.outputs.found == 'true' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
@@ -116,10 +121,11 @@ jobs:
           $exe = Get-ChildItem $dist -Filter "LocalSubAI-Setup-*.exe" -File | Select-Object -First 1
           $upd = Get-ChildItem $dist -Filter "LocalSubAI-*.lsupdate" -File | Select-Object -First 1
           $sum = "$dist/SHA256SUMS.txt"
-          gh release view $env:GITHUB_REF_NAME --repo $env:GITHUB_REPOSITORY *> $null
+          $tag = "v$env:APP_VERSION"
+          gh release view $tag --repo $env:GITHUB_REPOSITORY *> $null
           if ($LASTEXITCODE -eq 0) {
-            gh release upload $env:GITHUB_REF_NAME $exe.FullName $upd.FullName $sum --clobber --repo $env:GITHUB_REPOSITORY
+            gh release upload $tag $exe.FullName $upd.FullName $sum --clobber --repo $env:GITHUB_REPOSITORY
           } else {
-            gh release create $env:GITHUB_REF_NAME $exe.FullName $upd.FullName $sum --title "LocalSub AI $env:APP_VERSION" --generate-notes --verify-tag --repo $env:GITHUB_REPOSITORY
+            gh release create $tag $exe.FullName $upd.FullName $sum --title "LocalSub AI $env:APP_VERSION" --generate-notes --target $env:GITHUB_SHA --repo $env:GITHUB_REPOSITORY
           }
           if ($LASTEXITCODE -ne 0) { throw "Could not publish GitHub Release." }
