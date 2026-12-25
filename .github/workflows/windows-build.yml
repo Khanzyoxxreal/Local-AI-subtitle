@@ -405,6 +405,13 @@ jobs:
           $sum = Join-Path $dist "SHA256SUMS.txt"
           if (!$exe -or !$upd -or !(Test-Path $sum)) { throw "Cannot publish update metadata because build assets are missing." }
           $tag = "v$env:APP_VERSION"
+          Push-Location $env:GITHUB_WORKSPACE
+          try {
+            git fetch origin main
+            if ($LASTEXITCODE -ne 0) { throw "Could not fetch the latest main branch before publishing website metadata." }
+            git reset --hard origin/main
+            if ($LASTEXITCODE -ne 0) { throw "Could not sync with the latest main branch before publishing website metadata." }
+          } finally { Pop-Location }
           $feedPaths = @(
             (Join-Path $env:GITHUB_WORKSPACE "site/updates/latest.json"),
             (Join-Path $env:GITHUB_WORKSPACE "updates/latest.json")
