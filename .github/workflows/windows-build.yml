@@ -65,15 +65,54 @@ jobs:
           }
           $buildScript = Join-Path $env:SOURCE_ROOT "packaging/build_installer.py"
           $buildText = [System.IO.File]::ReadAllText($buildScript)
-          $launcherCall = 'if not make_launcher.build(work / "app" / "LocalSubAI.exe", version, work):'
-          $patchedCall = 'resource_version = version.removeprefix("beta")' + [Environment]::NewLine + '    if not make_launcher.build(work / "app" / "LocalSubAI.exe", resource_version, work):'
-          if ($buildText.Contains($launcherCall)) {
-            $buildText = $buildText.Replace($launcherCall, $patchedCall)
-            [System.IO.File]::WriteAllText($buildScript, $buildText, [System.Text.UTF8Encoding]::new($false))
+          $badLauncherPatch = '(?m)^(?<indent>[ \t]*)resource_version = version\.removeprefix\("beta"\)\r?\n[ \t]*if not make_launcher\.build\(work / "app" / "LocalSubAI\.exe", resource_version, work\):'
+          $restoredBuildText = [regex]::Replace($buildText, $badLauncherPatch, '\${indent}if not make_launcher.build(work / "app" / "LocalSubAI.exe", version, work):', 1)
+          if ($restoredBuildText -ne $buildText) {
+            $buildText = $restoredBuildText
             $needsArchiveUpdate = $true
-          } elseif ($buildText -notmatch 'resource_version\s*=\s*version\.removeprefix\("beta"\)') {
-            throw "Could not locate or confirm the beta-compatible Windows launcher call."
           }
+          $launcherCall = 'if not make_launcher.build(work / "app" / "LocalSubAI.exe", version, work):'
+          if (-not $buildText.Contains($launcherCall)) { throw "Could not restore the normal launcher build call." }
+          $launcherPath = Join-Path $env:SOURCE_ROOT "packaging/make_launcher.py"
+          $launcherText = [System.IO.File]::ReadAllText($launcherPath)
+          $oldNumbers = 'numbers = version.replace(".", ",") + ",0"'
+          $newNumbers = 'numbers = version.removeprefix("beta").replace(".", ",") + ",0"'
+          if ($launcherText.Contains($oldNumbers)) {
+            $launcherText = $launcherText.Replace($oldNumbers, $newNumbers)
+            [System.IO.File]::WriteAllText($launcherPath, $launcherText, [System.Text.UTF8Encoding]::new($false))
+            $needsArchiveUpdate = $true
+          } elseif (-not $launcherText.Contains($newNumbers)) {
+            throw "Could not update the Windows numeric file-version resource."
+          }
+          $updaterPath = Join-Path $env:SOURCE_ROOT "localsub/core/updater.py"
+          $updaterText = [regex]::Replace([System.IO.File]::ReadAllText($updaterPath), "\r\n", "\n")
+          $oldGithubBlock = @'
+          url = f"https://api.github.com/repos/{repo}/releases/latest"
+          try:
+              with _open(url) as response:
+                  return release_from_json(json.load(response))
+          '@.Trim()
+          $newGithubBlock = @'
+          url = f"https://api.github.com/repos/{repo}/releases?per_page=20"
+          try:
+              with _open(url) as response:
+                  releases = json.load(response)
+              if not isinstance(releases, list):
+                  raise UpdateError("The GitHub release list is invalid.")
+              eligible = [item for item in releases if isinstance(item, dict) and not item.get("draft")]
+              if not eligible:
+                  raise UpdateError("No releases were found (private repositories may return the same response).")
+              latest = max(eligible, key=lambda item: str(item.get("published_at") or item.get("created_at") or ""))
+              return release_from_json(latest)
+          '@.Trim()
+          if ($updaterText.Contains($oldGithubBlock)) {
+            $updaterText = $updaterText.Replace($oldGithubBlock, $newGithubBlock)
+            [System.IO.File]::WriteAllText($updaterPath, $updaterText, [System.Text.UTF8Encoding]::new($false))
+            $needsArchiveUpdate = $true
+          } elseif (-not $updaterText.Contains($newGithubBlock)) {
+            throw "Could not update the GitHub release lookup to include beta prereleases."
+          }
+          [System.IO.File]::WriteAllText($buildScript, $buildText, [System.Text.UTF8Encoding]::new($false))
           $textExtensions = @(".py", ".toml", ".cfg", ".ini", ".nsi", ".spec", ".json", ".yaml", ".yml", ".txt", ".md", ".xml")
           Get-ChildItem -Path $env:SOURCE_ROOT -Recurse -File | Where-Object { $textExtensions -contains $_.Extension.ToLowerInvariant() } | ForEach-Object {
             $p = $_.FullName
@@ -133,6 +172,10 @@ jobs:
           Get-Content "$env:SOURCE_ROOT/packaging/make_launcher.py"
           Write-Host "=== localsub/core/updater.py ==="
           Get-Content "$env:SOURCE_ROOT/localsub/core/updater.py"
+          Write-Host "=== boot version parser ==="
+          Get-ChildItem -Path $env:SOURCE_ROOT -Recurse -File -Filter "*.py" |
+            Select-String -Pattern "def parse_version" -Context 1,12 |
+            ForEach-Object { $_.ToString() }
       - if: steps.source.outputs.found == 'true'
         uses: actions/setup-python@v5
         with:
