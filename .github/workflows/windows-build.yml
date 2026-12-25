@@ -68,7 +68,7 @@ jobs:
           $resourceVersionLine = '(?m)^[ \t]*resource_version = version\.removeprefix\("beta"\)\r?\n'
           $normalizedBuildText = [regex]::Replace($buildText, $resourceVersionLine, '', 1)
           $launcherCallPattern = '(?m)^[ \t]*\\?[ \t]*if not make_launcher\.build\(work / "app" / "LocalSubAI\.exe", version, work\):'
-          $normalizedBuildText = [regex]::Replace($normalizedBuildText, $launcherCallPattern, '    if not make_launcher.build(work / "app" / "LocalSubAI.exe", version, work):', 1)
+          $normalizedBuildText = [regex]::Replace($normalizedBuildText, $launcherCallPattern, '        if not make_launcher.build(work / "app" / "LocalSubAI.exe", version, work):', 1)
           if ($normalizedBuildText -ne $buildText) {
             $buildText = $normalizedBuildText
             [System.IO.File]::WriteAllText($buildScript, $buildText, [System.Text.UTF8Encoding]::new($false))
