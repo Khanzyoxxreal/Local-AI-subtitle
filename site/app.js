@@ -32,7 +32,9 @@
   }
 
   function compareVersions(leftText, rightText) {
-    const left = parseVersion(leftText), right = parseVersion(rightText);
+    const left = parseVersion(leftText);
+    const legacy = String(rightText || "").trim().toLowerCase().replace(/^v/, "");
+    const right = legacy === "3.5.0" ? [0, 0, 0, 0, 0] : parseVersion(rightText);
     if (!left || !right) return null;
     for (let i = 0; i < left.length; i++) {
       if (left[i] !== right[i]) return left[i] > right[i] ? 1 : -1;
