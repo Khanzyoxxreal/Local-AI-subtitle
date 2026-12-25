@@ -65,14 +65,17 @@ jobs:
           }
           $buildScript = Join-Path $env:SOURCE_ROOT "packaging/build_installer.py"
           $buildText = [System.IO.File]::ReadAllText($buildScript)
-          $badLauncherPatch = '(?m)^(?<indent>[ \t]*)resource_version = version\.removeprefix\("beta"\)\r?\n[ \t]*if not make_launcher\.build\(work / "app" / "LocalSubAI\.exe", resource_version, work\):'
-          $restoredBuildText = [regex]::Replace($buildText, $badLauncherPatch, '\${indent}if not make_launcher.build(work / "app" / "LocalSubAI.exe", version, work):', 1)
-          if ($restoredBuildText -ne $buildText) {
-            $buildText = $restoredBuildText
+          $resourceVersionLine = '(?m)^[ \t]*resource_version = version\.removeprefix\("beta"\)\r?\n'
+          $normalizedBuildText = [regex]::Replace($buildText, $resourceVersionLine, '', 1)
+          $launcherCallPattern = '(?m)^[ \t]*\\?[ \t]*if not make_launcher\.build\(work / "app" / "LocalSubAI\.exe", version, work\):'
+          $normalizedBuildText = [regex]::Replace($normalizedBuildText, $launcherCallPattern, '    if not make_launcher.build(work / "app" / "LocalSubAI.exe", version, work):', 1)
+          if ($normalizedBuildText -ne $buildText) {
+            $buildText = $normalizedBuildText
+            [System.IO.File]::WriteAllText($buildScript, $buildText, [System.Text.UTF8Encoding]::new($false))
             $needsArchiveUpdate = $true
           }
           $launcherCall = 'if not make_launcher.build(work / "app" / "LocalSubAI.exe", version, work):'
-          if (-not $buildText.Contains($launcherCall)) { throw "Could not restore the normal launcher build call." }
+          if (-not $buildText.Contains($launcherCall)) { throw "Could not normalize the launcher build call." }
           $launcherPath = Join-Path $env:SOURCE_ROOT "packaging/make_launcher.py"
           $launcherText = [System.IO.File]::ReadAllText($launcherPath)
           $oldNumbers = 'numbers = version.replace(".", ",") + ",0"'
