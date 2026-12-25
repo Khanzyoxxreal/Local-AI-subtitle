@@ -67,6 +67,91 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw "Could not apply the beta0.1.0 runtime patch." }
             if ($createdGit -and (Test-Path $gitDir)) { Remove-Item $gitDir -Recurse -Force }
           }
+          $updaterPath = Join-Path $env:SOURCE_ROOT "localsub/core/updater.py"
+          $updaterText = [System.IO.File]::ReadAllText($updaterPath)
+          if (-not $updaterText.Contains("def check_website(")) {
+            $oldUrl = 'STABLE_UPDATE_URL = "https://YOUR-WEBSITE-HOST/localsub-ai/stable/LocalSubAI-latest.lsupdate"'
+            if (-not $updaterText.Contains($oldUrl)) { throw "Could not locate the original updater URL constant." }
+            $newConstants = @(
+              'UPDATE_CENTER_URL = "https://khanzyoxxreal.github.io/Local-AI-subtitle/"'
+              'UPDATE_FEED_URL = UPDATE_CENTER_URL + "updates/latest.json"'
+              'DOWNLOAD_REPOSITORY = "Khanzyoxxreal/Local-AI-subtitle"'
+              'STABLE_UPDATE_URL = "https://updates.example.invalid/LocalSubAI-latest.lsupdate"'
+            )
+            $updaterText = $updaterText.Replace($oldUrl, [string]::Join([Environment]::NewLine, $newConstants))
+            $compareStart = $updaterText.IndexOf("def is_newer(")
+            $safeNameStart = $updaterText.IndexOf("def _safe_name(", $compareStart)
+            if ($compareStart -lt 0 -or $safeNameStart -lt 0) { throw "Could not locate version comparison in updater.py." }
+            $compareLines = @(
+              'def is_newer(candidate: str, current: str = __version__) -> bool:'
+              '    """Compare alpha, beta, release-candidate and stable version labels."""'
+              '    return boot.parse_version(candidate) > boot.parse_version(current)'
+              ''
+            )
+            $compareFunction = [string]::Join([Environment]::NewLine, $compareLines)
+            $updaterText = $updaterText.Substring(0, $compareStart) + $compareFunction + $updaterText.Substring($safeNameStart)
+            $insertAt = $updaterText.IndexOf("def release_from_json(")
+            if ($insertAt -lt 0) { throw "Could not locate release_from_json in updater.py." }
+            $websiteLines = @(
+              'def release_from_website(data: dict) -> Release:'
+              '    """Validate the public Update Center manifest and select its LSUPDATE asset."""'
+              '    if not isinstance(data, dict) or data.get("schema") != 1:'
+              '        raise UpdateError("The Update Center manifest has an unsupported format.")'
+              '    latest = data.get("latest")'
+              '    if not isinstance(latest, dict) or latest.get("enabled", True) is not True:'
+              '        raise UpdateError("The Update Center has no active release.")'
+              '    version = str(latest.get("version", "")).strip()'
+              '    try:'
+              '        boot.parse_version(version)'
+              '    except ValueError as exc:'
+              '        raise UpdateError("The Update Center contains an invalid version label.") from exc'
+              '    assets = latest.get("assets")'
+              '    update = assets.get("update") if isinstance(assets, dict) else None'
+              '    if not isinstance(update, dict):'
+              '        raise UpdateError("The latest website update does not include an .lsupdate package.")'
+              '    expected_name = f"LocalSubAI-{version}{EXTENSION}"'
+              '    name = str(update.get("name", ""))'
+              '    url = str(update.get("url", ""))'
+              '    digest = str(update.get("sha256", "")).lower()'
+              '    size = update.get("size")'
+              '    parsed = urllib.parse.urlparse(url)'
+              '    if name != expected_name or Path(name).name != name:'
+              '        raise UpdateError("The website update package name does not match its version.")'
+              '    if (parsed.scheme != "https" or parsed.hostname != "github.com"'
+              '            or not parsed.path.startswith(f"/{DOWNLOAD_REPOSITORY}/releases/download/")):'
+              '        raise UpdateError("The website update package URL is not an approved HTTPS download link.")'
+              '    if not re.fullmatch(r"[0-9a-f]{64}", digest):'
+              '        raise UpdateError("The website update package is missing a valid SHA-256 hash.")'
+              '    if not isinstance(size, int) or size <= 0:'
+              '        raise UpdateError("The website update package size is invalid.")'
+              '    notes = str(latest.get("notes", ""))[:4000]'
+              '    return Release(version, notes, name, url, size, digest)'
+              ''
+              ''
+              'def check_website(feed_url: str = UPDATE_FEED_URL) -> Release:'
+              '    """Fetch version and changelog metadata from the official website only."""'
+              '    parsed = urllib.parse.urlparse(feed_url)'
+              '    if (parsed.scheme != "https" or parsed.hostname != "khanzyoxxreal.github.io"'
+              '            or not parsed.path.endswith("/updates/latest.json")):'
+              '        raise UpdateError("The official Update Center URL is invalid.")'
+              '    try:'
+              '        with _open(feed_url, 20) as response:'
+              '            final_url = urllib.parse.urlparse(response.geturl())'
+              '            if final_url.scheme != "https":'
+              '                raise UpdateError("The Update Center redirected to a non-HTTPS URL.")'
+              '            data = json.load(response)'
+              '        return release_from_website(data)'
+              '    except UpdateError:'
+              '        raise'
+              '    except (OSError, ValueError, TypeError) as exc:'
+              '        raise UpdateError(f"Could not read update information from the website: {exc}") from exc'
+              ''
+              ''
+            )
+            $websiteFunction = [string]::Join([Environment]::NewLine, $websiteLines)
+            $updaterText = $updaterText.Substring(0, $insertAt) + $websiteFunction + $updaterText.Substring($insertAt)
+            [System.IO.File]::WriteAllText($updaterPath, $updaterText, [System.Text.UTF8Encoding]::new($false))
+          }
           $init = Join-Path $env:SOURCE_ROOT "localsub/__init__.py"
           $sourceText = [System.IO.File]::ReadAllText($init)
           if ($sourceText -notmatch '__version__\s*=\s*["''][^"'']+["'']') {
