@@ -9,11 +9,11 @@ Official source and public download channel for LocalSub AI.
 
 ## Website
 
-After setting **Settings → Pages → Build and deployment → Source: GitHub Actions**, the page is expected at:
+Both deployment layouts are supported: the root `index.html` is a GitHub Pages entry page for branch/root publishing and loads assets from `site/`; `.github/workflows/pages.yml` can also publish the contents of `site/` directly when Pages source is GitHub Actions. The page is expected at:
 
 `https://khanzyoxxreal.github.io/Local-AI-subtitle/`
 
-The page reads the public GitHub Releases API. Publish both `LocalSubAI-Setup-X.Y.Z.exe` and `LocalSubAI-X.Y.Z.lsupdate` as Release assets. No website token is needed.
+The website source files are in `site/`. The repository-root `index.html` points to those same files so GitHub Pages will also work when its source is configured as `main` / `/ (root)`. The page reads the public GitHub Releases API. Publish both `LocalSubAI-Setup-X.Y.Z.exe` and `LocalSubAI-X.Y.Z.lsupdate` as Release assets. No website token is needed.
 
 ## Automated Windows build
 
