@@ -1,341 +1,168 @@
 name: Windows Build and Release
+
 on:
   push:
     branches: [main]
     paths:
-      - ".github/build/LocalSubAI-source.zip"
-      - "localsub/**"
-      - "packaging/**"
+      - ".github/build/*.zip"
       - ".github/workflows/windows-build.yml"
-      - ".github/build/**"
     tags: ["v*"]
   workflow_dispatch:
+
 permissions:
   contents: write
+
 concurrency:
-  group: localsub-build-${{ github.ref }}
+  group: localsub-build-\${{ github.ref }}
   cancel-in-progress: false
+
 jobs:
   build-windows:
     if: github.actor != 'github-actions[bot]'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Find LocalSub AI source
+
+      - name: Find and validate versioned source ZIP
         id: source
         shell: pwsh
         run: |
-          $root = $env:GITHUB_WORKSPACE
-          $zip = Join-Path $root ".github/build/LocalSubAI-source.zip"
-          if (Test-Path $zip) {
-            $dest = Join-Path $env:RUNNER_TEMP "localsub-source"
-            Expand-Archive -LiteralPath $zip -DestinationPath $dest -Force
-            $candidate = Get-ChildItem $dest -Directory -Recurse | Where-Object {
-              (Test-Path (Join-Path $_.FullName "localsub/__init__.py")) -and
-              (Test-Path (Join-Path $_.FullName "packaging/build_installer.py"))
-            } | Select-Object -First 1
-            if (-not $candidate) { throw "LocalSubAI-source.zip has no valid project root." }
-            $src = $candidate.FullName
-            "SOURCE_ARCHIVE=$zip" >> $env:GITHUB_ENV
-            "SOURCE_ARCHIVE_ROOT=$dest" >> $env:GITHUB_ENV
-          } elseif ((Test-Path "$root/localsub/__init__.py") -and (Test-Path "$root/packaging/build_installer.py")) {
-            $src = $root
-          } else {
-            if ($env:GITHUB_REF -like "refs/tags/v*") { throw "The internal build source archive is missing from .github/build/." }
-            "found=false" >> $env:GITHUB_OUTPUT
-            Write-Host "Source ZIP is not present. Skipping Windows build for this website-only commit."
-            exit 0
+          $sourceDir = Join-Path $env:GITHUB_WORKSPACE ".github/build"
+          if (!(Test-Path $sourceDir)) {
+            throw "Missing .github/build/. Upload one LocalSubAI-<version>.zip file."
           }
-          "found=true" >> $env:GITHUB_OUTPUT
-          "SOURCE_ROOT=$src" >> $env:GITHUB_ENV
-      - name: Normalize app version without rewriting updater logic
-        if: steps.source.outputs.found == 'true'
-        shell: pwsh
-        run: |
-          $targetVersion = "beta0.1.0"
-          $patchPath = Join-Path $env:GITHUB_WORKSPACE ".github/build/beta0.1.0-runtime.patch"
-          $updaterPath = Join-Path $env:SOURCE_ROOT "localsub/core/updater.py"
-          $alreadyPatched = Select-String -Path $updaterPath -Pattern "def check_website\(" -Quiet
-          if (-not $alreadyPatched) {
-            $gitDir = Join-Path $env:SOURCE_ROOT ".git"
-            $createdGit = !(Test-Path $gitDir)
-            if ($createdGit) {
-              git -C $env:SOURCE_ROOT init --quiet
-              if ($LASTEXITCODE -ne 0) { throw "Could not initialize source patch workspace." }
-            }
-            $patchText = [System.IO.File]::ReadAllText($patchPath)
-            $sections = [regex]::Split($patchText, '(?m)(?=^--- a/)')
-            $partNumber = 0
-            foreach ($section in $sections) {
-              if (-not $section.StartsWith("--- a/")) { continue }
-              $partNumber++
-              $partPath = Join-Path $env:RUNNER_TEMP ("beta0.1.0-part-" + $partNumber + ".patch")
-              [System.IO.File]::WriteAllText($partPath, $section, [System.Text.UTF8Encoding]::new($false))
-              git -C $env:SOURCE_ROOT apply --recount --ignore-whitespace --whitespace=nowarn $partPath
-              if ($LASTEXITCODE -ne 0) { throw "Could not apply source patch section $partNumber." }
-            }
-            if ($createdGit -and (Test-Path $gitDir)) { Remove-Item $gitDir -Recurse -Force }
+
+          $archives = @(Get-ChildItem -LiteralPath $sourceDir -File -Filter "*.zip")
+          if ($archives.Count -ne 1) {
+            throw "Exactly one source ZIP is required in .github/build/. Found: $($archives.Count)."
           }
-          $updaterPath = Join-Path $env:SOURCE_ROOT "localsub/core/updater.py"
-          $updaterText = [System.IO.File]::ReadAllText($updaterPath)
-          if (-not $updaterText.Contains("def check_website(")) {
-            $oldUrl = 'STABLE_UPDATE_URL = "https://YOUR-WEBSITE-HOST/localsub-ai/stable/LocalSubAI-latest.lsupdate"'
-            if (-not $updaterText.Contains($oldUrl)) { throw "Could not locate the original updater URL constant." }
-            $newConstants = @(
-              'UPDATE_CENTER_URL = "https://khanzyoxxreal.github.io/Local-AI-subtitle/"'
-              'UPDATE_FEED_URL = UPDATE_CENTER_URL + "updates/latest.json"'
-              'DOWNLOAD_REPOSITORY = "Khanzyoxxreal/Local-AI-subtitle"'
-              'STABLE_UPDATE_URL = "https://updates.example.invalid/LocalSubAI-latest.lsupdate"'
-            )
-            $updaterText = $updaterText.Replace($oldUrl, [string]::Join([Environment]::NewLine, $newConstants))
-            $compareStart = $updaterText.IndexOf("def is_newer(")
-            $safeNameStart = $updaterText.IndexOf("def _safe_name(", $compareStart)
-            if ($compareStart -lt 0 -or $safeNameStart -lt 0) { throw "Could not locate version comparison in updater.py." }
-            $compareLines = @(
-              'def is_newer(candidate: str, current: str = __version__) -> bool:'
-              '    """Compare alpha, beta, release-candidate, stable and legacy version labels."""'
-              '    legacy = str(current).strip().lower().removeprefix("v")'
-              '    if legacy == "3.5.0":'
-              '        return boot.parse_version(candidate) >= boot.parse_version("beta0.1.0")'
-              '    return boot.parse_version(candidate) > boot.parse_version(current)'
-              ''
-            )
-            $compareFunction = [string]::Join([Environment]::NewLine, $compareLines)
-            $updaterText = $updaterText.Substring(0, $compareStart) + $compareFunction + $updaterText.Substring($safeNameStart)
-            $insertAt = $updaterText.IndexOf("def release_from_json(")
-            if ($insertAt -lt 0) { throw "Could not locate release_from_json in updater.py." }
-            $websiteLines = @(
-              'def release_from_website(data: dict) -> Release:'
-              '    """Validate the public Update Center manifest and select its LSUPDATE asset."""'
-              '    if not isinstance(data, dict) or data.get("schema") != 1:'
-              '        raise UpdateError("The Update Center manifest has an unsupported format.")'
-              '    latest = data.get("latest")'
-              '    if not isinstance(latest, dict) or latest.get("enabled", True) is not True:'
-              '        raise UpdateError("The Update Center has no active release.")'
-              '    version = str(latest.get("version", "")).strip()'
-              '    try:'
-              '        boot.parse_version(version)'
-              '    except ValueError as exc:'
-              '        raise UpdateError("The Update Center contains an invalid version label.") from exc'
-              '    assets = latest.get("assets")'
-              '    update = assets.get("update") if isinstance(assets, dict) else None'
-              '    if not isinstance(update, dict):'
-              '        raise UpdateError("The latest website update does not include an .lsupdate package.")'
-              '    expected_name = f"LocalSubAI-{version}{EXTENSION}"'
-              '    name = str(update.get("name", ""))'
-              '    url = str(update.get("url", ""))'
-              '    digest = str(update.get("sha256", "")).lower()'
-              '    size = update.get("size")'
-              '    parsed = urllib.parse.urlparse(url)'
-              '    if name != expected_name or Path(name).name != name:'
-              '        raise UpdateError("The website update package name does not match its version.")'
-              '    if (parsed.scheme != "https" or parsed.hostname != "github.com"'
-              '            or not parsed.path.startswith(f"/{DOWNLOAD_REPOSITORY}/releases/download/")):'
-              '        raise UpdateError("The website update package URL is not an approved HTTPS download link.")'
-              '    if not re.fullmatch(r"[0-9a-f]{64}", digest):'
-              '        raise UpdateError("The website update package is missing a valid SHA-256 hash.")'
-              '    if not isinstance(size, int) or size <= 0:'
-              '        raise UpdateError("The website update package size is invalid.")'
-              '    notes = str(latest.get("notes", ""))[:4000]'
-              '    return Release(version, notes, name, url, size, digest)'
-              ''
-              ''
-              'def check_website(feed_url: str = UPDATE_FEED_URL) -> Release:'
-              '    """Fetch version and changelog metadata from the official website only."""'
-              '    parsed = urllib.parse.urlparse(feed_url)'
-              '    if (parsed.scheme != "https" or parsed.hostname != "khanzyoxxreal.github.io"'
-              '            or not parsed.path.endswith("/updates/latest.json")):'
-              '        raise UpdateError("The official Update Center URL is invalid.")'
-              '    try:'
-              '        with _open(feed_url, 20) as response:'
-              '            final_url = urllib.parse.urlparse(response.geturl())'
-              '            if final_url.scheme != "https":'
-              '                raise UpdateError("The Update Center redirected to a non-HTTPS URL.")'
-              '            data = json.load(response)'
-              '        return release_from_website(data)'
-              '    except UpdateError:'
-              '        raise'
-              '    except (OSError, ValueError, TypeError) as exc:'
-              '        raise UpdateError(f"Could not read update information from the website: {exc}") from exc'
-              ''
-              ''
-            )
-            $websiteFunction = [string]::Join([Environment]::NewLine, $websiteLines)
-            $updaterText = $updaterText.Substring(0, $insertAt) + $websiteFunction + $updaterText.Substring($insertAt)
-            [System.IO.File]::WriteAllText($updaterPath, $updaterText, [System.Text.UTF8Encoding]::new($false))
+
+          $archive = $archives[0]
+          $pattern = '^LocalSubAI-(?<version>(?:(?:alpha|beta|rc)\d{1,4}\.\d{1,4}\.\d{1,4}|\d{1,4}\.\d{1,4}\.\d{1,4}(?:-(?:alpha|beta|rc)(?:[.-]?\d{1,4})?)?(?:\+[0-9a-z.-]+)?))\.zip$'
+          $match = [regex]::Match($archive.Name, $pattern, [System.Text.RegularExpressions.RegexOptions]::IgnoreCase)
+          if (!$match.Success) {
+            throw "Invalid source ZIP name '$($archive.Name)'. Expected LocalSubAI-<version>.zip, for example LocalSubAI-beta0.1.0.zip."
           }
-          $uiPath = Join-Path $env:SOURCE_ROOT "localsub/ui/updates_page.py"
-          $uiText = [System.IO.File]::ReadAllText($uiPath).Replace("`r`n", "`n")
-          if (-not $uiText.Contains("updater.check_website()")) {
-            $uiText = $uiText.Replace("from PySide6.QtCore import Signal", "from PySide6.QtCore import QUrl, Signal`nfrom PySide6.QtGui import QDesktopServices")
-            $uiText = $uiText.Replace("QLabel, QLineEdit, QMessageBox", "QLabel, QMessageBox")
-            $fieldStart = $uiText.IndexOf("        self.update_url_edit = QLineEdit(")
-            $autoStart = $uiText.IndexOf("        self.auto_box = ToggleSwitch(", $fieldStart)
-            if ($fieldStart -lt 0 -or $autoStart -lt 0) { throw "Could not locate the old update source controls." }
-            $uiText = $uiText.Substring(0, $fieldStart) + $uiText.Substring($autoStart)
-            $layoutStart = $uiText.IndexOf('        if "YOUR-WEBSITE-HOST" in updater.STABLE_UPDATE_URL:')
-            $noteStart = $uiText.IndexOf("        note = QLabel(", $layoutStart)
-            if ($layoutStart -lt 0 -or $noteStart -lt 0) { throw "Could not locate the old update source layout." }
-            $layoutReplacement = @(
-              '        website_hint = QLabel('
-              '            "Version information, release notes, and update history are provided by the official LocalSub AI website. "'
-              '            "The app downloads the verified update package from the release file host.", objectName="muted"'
-              '        )'
-              '        website_hint.setWordWrap(True)'
-              '        website_row = QHBoxLayout()'
-              '        website_button = QPushButton("Open Update Center")'
-              '        website_button.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(updater.UPDATE_CENTER_URL)))'
-              '        website_row.addWidget(website_button)'
-              '        website_row.addStretch()'
-              '        layout.addWidget(card("Official Update Center", website_hint, self.auto_box, online_row, website_row))'
-            )
-            $uiText = $uiText.Substring(0, $layoutStart) + [string]::Join("`n", $layoutReplacement) + "`n" + $uiText.Substring($noteStart)
-            $saveStart = $uiText.IndexOf("    def _save_update_url(")
-            $chooseStart = $uiText.IndexOf("    def _choose_file(", $saveStart)
-            if ($saveStart -lt 0 -or $chooseStart -lt 0) { throw "Could not locate the old custom update URL method." }
-            $uiText = $uiText.Substring(0, $saveStart) + $uiText.Substring($chooseStart)
-            $uiText = $uiText.Replace('layout.addWidget(QLabel(f"v{__version__}", objectName="hero"))', 'layout.addWidget(QLabel(__version__, objectName="hero"))')
-            $checkStart = $uiText.IndexOf("    def check(self, *, automatic: bool) -> None:")
-            $checkedStart = $uiText.IndexOf("    def _on_checked(", $checkStart)
-            if ($checkStart -lt 0 -or $checkedStart -lt 0) { throw "Could not locate the old update-check method." }
-            $checkLines = @(
-              '    def check(self, *, automatic: bool) -> None:'
-              '        if self._thread and self._thread.is_alive():'
-              '            return'
-              '        self.check_button.setEnabled(False)'
-              '        if not automatic:'
-              '            self.state_label.setText("Checking the official Update Center…")'
-              ''
-              '        def work() -> None:'
-              '            try:'
-              '                release = updater.check_website()'
-              '                self.checked.emit(release, "", automatic)'
-              '            except Exception as exc:  # thread boundary'
-              '                log.warning("Website update check failed: %s", exc)'
-              '                self.checked.emit(None, str(exc), automatic)'
-              ''
-              '        self._thread = threading.Thread(target=work, daemon=True)'
-              '        self._thread.start()'
-              ''
-            )
-            $uiText = $uiText.Substring(0, $checkStart) + [string]::Join("`n", $checkLines) + $uiText.Substring($checkedStart)
-            [System.IO.File]::WriteAllText($uiPath, $uiText, [System.Text.UTF8Encoding]::new($false))
+          $fileVersion = $match.Groups["version"].Value
+          $extractRoot = Join-Path $env:RUNNER_TEMP "localsub-source"
+          if (Test-Path $extractRoot) { Remove-Item $extractRoot -Recurse -Force }
+          New-Item -ItemType Directory -Force -Path $extractRoot | Out-Null
+          Expand-Archive -LiteralPath $archive.FullName -DestinationPath $extractRoot -Force
+
+          $projects = @(Get-ChildItem -LiteralPath $extractRoot -Directory -Recurse | Where-Object {
+            (Test-Path (Join-Path $_.FullName "localsub/__init__.py")) -and
+            (Test-Path (Join-Path $_.FullName "packaging/build_installer.py"))
+          })
+          if ($projects.Count -ne 1) {
+            throw "The ZIP must contain exactly one project folder with localsub/__init__.py and packaging/build_installer.py. Found: $($projects.Count)."
           }
-          $testPath = Join-Path $env:SOURCE_ROOT "tests/test_updater.py"
-          $testText = [System.IO.File]::ReadAllText($testPath)
-          $testText = $testText.Replace('({"version": "1.0.0"}, "not newer"),', '({"version": "beta0.0.9"}, "not newer"),')
-          if (-not $testText.Contains("def test_website_manifest_is_authoritative_and_validates_download_asset")) {
-            $testLines = @(
-              ''
-              ''
-              'def test_website_manifest_is_authoritative_and_validates_download_asset():'
-              '    info = {'
-              '        "schema": 1,'
-              '        "product": "LocalSub AI",'
-              '        "latest": {'
-              '            "version": "beta0.1.1",'
-              '            "notes": "Whisper fixes and update center changes.",'
-              '            "assets": {'
-              '                "update": {'
-              '                    "name": "LocalSubAI-beta0.1.1.lsupdate",'
-              '                    "url": "https://github.com/Khanzyoxxreal/Local-AI-subtitle/releases/download/vbeta0.1.1/LocalSubAI-beta0.1.1.lsupdate",'
-              '                    "size": 12345,'
-              '                    "sha256": "a" * 64,'
-              '                }'
-              '            },'
-              '        },'
-              '    }'
-              '    release = updater.release_from_website(info)'
-              '    assert release.version == "beta0.1.1"'
-              '    assert release.notes.startswith("Whisper fixes")'
-              '    assert release.size == 12345'
-              '    assert release.sha256 == "a" * 64'
-              ''
-              '    bad = json.loads(json.dumps(info))'
-              '    bad["latest"]["assets"]["update"]["url"] = "https://evil.example/file.lsupdate"'
-              '    with pytest.raises(updater.UpdateError, match="approved HTTPS"):'
-              '        updater.release_from_website(bad)'
-              ''
-              '    bad = json.loads(json.dumps(info))'
-              '    bad["latest"]["assets"]["update"]["sha256"] = ""'
-              '    with pytest.raises(updater.UpdateError, match="SHA-256"):'
-              '        updater.release_from_website(bad)'
-              ''
-              ''
-            )
-            $testText += [string]::Join([Environment]::NewLine, $testLines)
+          $sourceRoot = $projects[0].FullName
+          $initFile = Join-Path $sourceRoot "localsub/__init__.py"
+          $initText = [System.IO.File]::ReadAllText($initFile)
+          $versionMatch = [regex]::Match($initText, '__version__\s*=\s*["'']([^"'']+)["'']')
+          if (!$versionMatch.Success) { throw "Could not read __version__ from localsub/__init__.py." }
+          $sourceVersion = $versionMatch.Groups[1].Value
+
+          if ($sourceVersion -ine $fileVersion) {
+            throw "ZIP filename version '$fileVersion' does not match app source version '$sourceVersion'. Rename the ZIP or fix __version__ before uploading."
           }
-          [System.IO.File]::WriteAllText($testPath, $testText, [System.Text.UTF8Encoding]::new($false))
-          $init = Join-Path $env:SOURCE_ROOT "localsub/__init__.py"
-          $sourceText = [System.IO.File]::ReadAllText($init)
-          if ($sourceText -notmatch '__version__\s*=\s*["''][^"'']+["'']') {
-            throw "Could not find __version__ in localsub/__init__.py."
-          }
-          $updated = [regex]::Replace($sourceText, '(__version__\s*=\s*)["''][^"'']+["'']', ('$1"' + $targetVersion + '"'), 1)
-          if ($updated -ne $sourceText) {
-            [System.IO.File]::WriteAllText($init, $updated, [System.Text.UTF8Encoding]::new($false))
-          }
-          $textExtensions = @(".py", ".bat", ".toml", ".cfg", ".ini", ".nsi", ".spec", ".json", ".yaml", ".yml", ".txt", ".md", ".xml")
-          Get-ChildItem -Path $env:SOURCE_ROOT -Recurse -File | Where-Object { $textExtensions -contains $_.Extension.ToLowerInvariant() } | ForEach-Object {
-            $path = $_.FullName
-            $text = [System.IO.File]::ReadAllText($path)
-            $changed = [regex]::Replace($text, '(?<![A-Za-z0-9])3\.5\.0(?![A-Za-z0-9])', $targetVersion)
-            if ($changed -ne $text) {
-              [System.IO.File]::WriteAllText($path, $changed, [System.Text.UTF8Encoding]::new($false))
-            }
-          }
+
+          "SOURCE_ROOT=$sourceRoot" >> $env:GITHUB_ENV
+          "APP_VERSION=$sourceVersion" >> $env:GITHUB_ENV
+          "SOURCE_ARCHIVE_NAME=$($archive.Name)" >> $env:GITHUB_ENV
           "RELEASE_TARGET=$env:GITHUB_SHA" >> $env:GITHUB_ENV
-          Write-Host "App version is $targetVersion. Existing version parser and website updater code are preserved."
-      - name: Inspect app version handling
+          "found=true" >> $env:GITHUB_OUTPUT
+          Write-Host "Accepted $($archive.Name) with app version $sourceVersion."
+
+      - name: Normalize Windows file-version metadata
         if: steps.source.outputs.found == 'true'
         shell: pwsh
         run: |
-          Get-ChildItem -Path "$env:SOURCE_ROOT/localsub" -Recurse -File -Filter "*.py" |
-            Select-String -Pattern "__version__|packaging\.version|Version\(|version\.parse|latest_version|current_version|compare.*version|version.*compare" -Context 1,2 |
-            ForEach-Object { $_.ToString() }
-          Write-Host "=== packaging/build_installer.py excerpt ==="
-          Get-Content "$env:SOURCE_ROOT/packaging/build_installer.py" | Select-Object -Skip 165 -First 40
-          Write-Host "=== packaging/make_launcher.py ==="
-          Get-Content "$env:SOURCE_ROOT/packaging/make_launcher.py"
-          Write-Host "=== localsub/core/updater.py ==="
-          Get-Content "$env:SOURCE_ROOT/localsub/core/updater.py"
-          Write-Host "=== boot version parser ==="
-          Get-ChildItem -Path $env:SOURCE_ROOT -Recurse -File -Filter "*.py" |
-            Select-String -Pattern "def parse_version" -Context 1,12 |
-            ForEach-Object { $_.ToString() }
+          $launcherPath = Join-Path $env:SOURCE_ROOT "packaging/make_launcher.py"
+          $launcherText = [System.IO.File]::ReadAllText($launcherPath)
+          if ($launcherText -notmatch '(?m)^import re$') {
+            $launcherText = $launcherText.Replace("import shutil", ("import re" + [Environment]::NewLine + "import shutil"))
+          }
+          $start = $launcherText.IndexOf("def _resource(version: str) -> str:")
+          $end = $launcherText.IndexOf("def build(", $start)
+          if ($start -lt 0 -or $end -lt 0) {
+            throw "Could not locate the Windows version-resource function in make_launcher.py."
+          }
+          $replacement = @'
+          def _resource(version: str) -> str:
+              match = re.fullmatch(
+                  r"(?:(?:alpha|beta|rc))?(\d{1,4})\.(\d{1,4})\.(\d{1,4})(?:[-.]?(?:alpha|beta|rc)(?:[.-]?\d{1,4})?)?(?:\+[0-9a-z.-]+)?",
+                  version.strip().lower(),
+              )
+              if not match:
+                  raise ValueError(f"Unsupported Windows file version: {version!r}")
+              numbers = ",".join(match.groups()) + ",0"
+              return f'''1 ICON "{ICON.as_posix()}"
+          1 VERSIONINFO
+          FILEVERSION {numbers}
+          PRODUCTVERSION {numbers}
+          BEGIN
+            BLOCK "StringFileInfo"
+            BEGIN
+              BLOCK "040904b0"
+              BEGIN
+                VALUE "FileDescription", "LocalSub AI"
+                VALUE "ProductName", "LocalSub AI"
+                VALUE "ProductVersion", "{version}"
+                VALUE "FileVersion", "{version}"
+              END
+            END
+            BLOCK "VarFileInfo"
+            BEGIN
+              VALUE "Translation", 0x409, 1200
+            END
+          END
+          '''
+          
+          
+          '@
+          $launcherText = $launcherText.Substring(0, $start) + $replacement + $launcherText.Substring($end)
+          [System.IO.File]::WriteAllText($launcherPath, $launcherText, [System.Text.UTF8Encoding]::new($false))
+          python -m py_compile $launcherPath
+
       - if: steps.source.outputs.found == 'true'
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
           architecture: x64
+
       - name: Install NSIS
         if: steps.source.outputs.found == 'true'
         shell: pwsh
         run: |
           choco install nsis --yes --no-progress
-          $nsis = "${env:ProgramFiles(x86)}\NSIS"
-          if (!(Test-Path "$nsis/makensis.exe")) { $nsis = "$env:ProgramFiles/NSIS" }
+          $nsis = Join-Path ([Environment]::GetEnvironmentVariable("ProgramFiles(x86)")) "NSIS"
+          if (!(Test-Path "$nsis/makensis.exe")) { $nsis = Join-Path $env:ProgramFiles "NSIS" }
           if (!(Test-Path "$nsis/makensis.exe")) { throw "NSIS not found." }
           $nsis >> $env:GITHUB_PATH
+
       - name: Install build requirements
         if: steps.source.outputs.found == 'true'
         shell: pwsh
         run: |
           python -m pip install --upgrade pip
           python -m pip install -r "$env:SOURCE_ROOT/packaging/requirements-build.txt"
-      - name: Validate version and compile
+
+      - name: Validate source and compile
         if: steps.source.outputs.found == 'true'
         shell: pwsh
         run: |
-          $f = "$env:SOURCE_ROOT/localsub/__init__.py"
-          $m = Select-String -Path $f -Pattern '__version__\s*=\s*"([^"]+)"' | Select-Object -First 1
-          if (!$m) { throw "Could not read app version." }
-          $v = $m.Matches[0].Groups[1].Value
-          "APP_VERSION=$v" >> $env:GITHUB_ENV
-          if ($env:GITHUB_REF -like "refs/tags/v*" -and $env:GITHUB_REF_NAME.Substring(1) -ne $v) {
-            throw "Tag $env:GITHUB_REF_NAME does not match source version $v."
+          $initFile = "$env:SOURCE_ROOT/localsub/__init__.py"
+          $match = Select-String -Path $initFile -Pattern '__version__\s*=\s*"([^"]+)"' | Select-Object -First 1
+          if (!$match) { throw "Could not read the app version." }
+          $sourceVersion = $match.Matches[0].Groups[1].Value
+          if ($sourceVersion -ne $env:APP_VERSION) { throw "App version changed after ZIP validation." }
+          if ($env:GITHUB_REF -like "refs/tags/v*" -and $env:GITHUB_REF_NAME.Substring(1) -ne $sourceVersion) {
+            throw "Tag $env:GITHUB_REF_NAME does not match source version $sourceVersion."
           }
           python -m compileall -q "$env:SOURCE_ROOT/localsub"
+          python -m py_compile "$env:SOURCE_ROOT/localsub_boot.py"
+
       - name: Build EXE and LSUPDATE
         if: steps.source.outputs.found == 'true'
         shell: pwsh
@@ -345,66 +172,71 @@ jobs:
         run: |
           [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
           Push-Location $env:SOURCE_ROOT
-          try { python packaging/build_installer.py; if ($LASTEXITCODE -ne 0) { throw "Build failed." } }
-          finally { Pop-Location }
+          try {
+            python packaging/build_installer.py
+            if ($LASTEXITCODE -ne 0) { throw "Build failed." }
+          } finally { Pop-Location }
+
       - name: Verify outputs and create checksums
         if: steps.source.outputs.found == 'true'
         shell: pwsh
         run: |
           $dist = "$env:SOURCE_ROOT/dist"
-          $exe = Get-ChildItem $dist -Filter "LocalSubAI-Setup-*.exe" -File | Select-Object -First 1
-          $upd = Get-ChildItem $dist -Filter "LocalSubAI-*.lsupdate" -File | Select-Object -First 1
-          if (!$exe -or !$upd) { throw "Build must create both Setup.exe and .lsupdate." }
+          $exe = Get-ChildItem $dist -Filter "LocalSubAI-Setup-$env:APP_VERSION.exe" -File | Select-Object -First 1
+          $upd = Get-ChildItem $dist -Filter "LocalSubAI-$env:APP_VERSION.lsupdate" -File | Select-Object -First 1
+          if (!$exe -or !$upd) { throw "Build must create version-matched Setup.exe and .lsupdate files for $env:APP_VERSION." }
           @(
             "$((Get-FileHash $exe.FullName -Algorithm SHA256).Hash.ToLower())  $($exe.Name)",
             "$((Get-FileHash $upd.FullName -Algorithm SHA256).Hash.ToLower())  $($upd.Name)"
           ) | Set-Content "$dist/SHA256SUMS.txt" -Encoding utf8
+
       - name: Upload Actions artifacts
         if: steps.source.outputs.found == 'true'
         uses: actions/upload-artifact@v4
         with:
-          name: LocalSubAI-Windows-${{ github.run_number }}
+          name: LocalSubAI-Windows-\${{ github.run_number }}-\${{ env.APP_VERSION }}
           path: |
-            ${{ env.SOURCE_ROOT }}/dist/LocalSubAI-Setup-*.exe
-            ${{ env.SOURCE_ROOT }}/dist/LocalSubAI-*.lsupdate
-            ${{ env.SOURCE_ROOT }}/dist/SHA256SUMS.txt
+            \${{ env.SOURCE_ROOT }}/dist/LocalSubAI-Setup-\${{ env.APP_VERSION }}.exe
+            \${{ env.SOURCE_ROOT }}/dist/LocalSubAI-\${{ env.APP_VERSION }}.lsupdate
+            \${{ env.SOURCE_ROOT }}/dist/SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 14
+
       - name: Publish binary-only GitHub Release
         if: steps.source.outputs.found == 'true' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
         shell: pwsh
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: \${{ github.token }}
         run: |
           $dist = "$env:SOURCE_ROOT/dist"
-          $exe = Get-ChildItem $dist -Filter "LocalSubAI-Setup-*.exe" -File | Select-Object -First 1
-          $upd = Get-ChildItem $dist -Filter "LocalSubAI-*.lsupdate" -File | Select-Object -First 1
-          $sum = "$dist/SHA256SUMS.txt"
-          if (!$exe -or !$upd -or !(Test-Path $sum)) { throw "Required release files are missing." }
+          $exe = Join-Path $dist "LocalSubAI-Setup-$env:APP_VERSION.exe"
+          $upd = Join-Path $dist "LocalSubAI-$env:APP_VERSION.lsupdate"
+          $sum = Join-Path $dist "SHA256SUMS.txt"
           $tag = "v$env:APP_VERSION"
           $title = "LocalSub AI download $env:APP_VERSION"
           $notes = "Download files only. Version details, changelog and update history are published at https://khanzyoxxreal.github.io/Local-AI-subtitle/."
           gh release view $tag --repo $env:GITHUB_REPOSITORY *> $null
           if ($LASTEXITCODE -eq 0) {
-            gh release upload $tag $exe.FullName $upd.FullName $sum --clobber --repo $env:GITHUB_REPOSITORY
+            gh release upload $tag $exe $upd $sum --clobber --repo $env:GITHUB_REPOSITORY
             if ($LASTEXITCODE -ne 0) { throw "Could not upload release files." }
             gh release edit $tag --title $title --notes $notes --repo $env:GITHUB_REPOSITORY
           } else {
-            $releaseArgs = @("release", "create", $tag, $exe.FullName, $upd.FullName, $sum, "--title", $title, "--notes", $notes, "--target", $env:RELEASE_TARGET, "--repo", $env:GITHUB_REPOSITORY)
-            if ($tag -like "v*alpha*" -or $tag -like "v*beta*" -or $tag -like "v*rc*") { $releaseArgs += "--prerelease" }
+            $releaseArgs = @("release", "create", $tag, $exe, $upd, $sum, "--title", $title, "--notes", $notes, "--target", $env:RELEASE_TARGET, "--repo", $env:GITHUB_REPOSITORY)
+            if ($env:APP_VERSION -match "^(alpha|beta|rc)") { $releaseArgs += "--prerelease" }
+            if ($env:APP_VERSION -match "-(alpha|beta|rc)") { $releaseArgs += "--prerelease" }
             gh @releaseArgs
           }
-          if ($LASTEXITCODE -ne 0) { throw "Could not publish binary-only GitHub Release." }
+          if ($LASTEXITCODE -ne 0) { throw "Could not publish the GitHub Release." }
+
       - name: Publish website update manifest
         if: steps.source.outputs.found == 'true' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
         shell: pwsh
         run: |
           $dist = "$env:SOURCE_ROOT/dist"
-          $exe = Get-ChildItem $dist -Filter "LocalSubAI-Setup-*.exe" -File | Select-Object -First 1
-          $upd = Get-ChildItem $dist -Filter "LocalSubAI-*.lsupdate" -File | Select-Object -First 1
-          $sum = Join-Path $dist "SHA256SUMS.txt"
-          if (!$exe -or !$upd -or !(Test-Path $sum)) { throw "Cannot publish update metadata because build assets are missing." }
-          $tag = "v$env:APP_VERSION"
+          $exe = Get-Item (Join-Path $dist "LocalSubAI-Setup-$env:APP_VERSION.exe")
+          $upd = Get-Item (Join-Path $dist "LocalSubAI-$env:APP_VERSION.lsupdate")
+          $sum = Get-Item (Join-Path $dist "SHA256SUMS.txt")
+
           Push-Location $env:GITHUB_WORKSPACE
           try {
             git fetch origin main
@@ -412,6 +244,7 @@ jobs:
             git reset --hard origin/main
             if ($LASTEXITCODE -ne 0) { throw "Could not sync with the latest main branch before publishing website metadata." }
           } finally { Pop-Location }
+
           $feedPaths = @(
             (Join-Path $env:GITHUB_WORKSPACE "site/updates/latest.json"),
             (Join-Path $env:GITHUB_WORKSPACE "updates/latest.json")
@@ -434,6 +267,9 @@ jobs:
               if ($env:APP_VERSION -match "^alpha") { $channel = "alpha" }
               elseif ($env:APP_VERSION -match "^beta") { $channel = "beta" }
               elseif ($env:APP_VERSION -match "^rc") { $channel = "rc" }
+              elseif ($env:APP_VERSION -match "-alpha") { $channel = "alpha" }
+              elseif ($env:APP_VERSION -match "-beta") { $channel = "beta" }
+              elseif ($env:APP_VERSION -match "-rc") { $channel = "rc" }
               $feed.latest = @{
                 version = $env:APP_VERSION
                 channel = $channel
@@ -445,7 +281,7 @@ jobs:
               }
             }
             $latest = $feed.latest
-            $assetBase = "https://github.com/$env:GITHUB_REPOSITORY/releases/download/$tag/"
+            $assetBase = "https://github.com/$env:GITHUB_REPOSITORY/releases/download/v$env:APP_VERSION/"
             $latest.assets = @{
               installer = @{
                 name = $exe.Name
@@ -460,10 +296,10 @@ jobs:
                 sha256 = (Get-FileHash -LiteralPath $upd.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
               }
               checksums = @{
-                name = (Split-Path $sum -Leaf)
-                url = $assetBase + (Split-Path $sum -Leaf)
-                size = [int64](Get-Item -LiteralPath $sum).Length
-                sha256 = (Get-FileHash -LiteralPath $sum -Algorithm SHA256).Hash.ToLowerInvariant()
+                name = $sum.Name
+                url = $assetBase + $sum.Name
+                size = [int64]$sum.Length
+                sha256 = (Get-FileHash -LiteralPath $sum.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
               }
             }
             $feed.latest = $latest
@@ -471,6 +307,7 @@ jobs:
             $json = $feed | ConvertTo-Json -Depth 20
             [System.IO.File]::WriteAllText($feedPath, $json + [Environment]::NewLine, [System.Text.UTF8Encoding]::new($false))
           }
+
           Push-Location $env:GITHUB_WORKSPACE
           try {
             git config user.name "github-actions[bot]"
