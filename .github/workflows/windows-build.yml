@@ -13,7 +13,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: localsub-build-\${{ github.ref }}
+  group: localsub-build-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -192,13 +192,14 @@ jobs:
 
       - name: Upload Actions artifacts
         if: steps.source.outputs.found == 'true'
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
-          name: LocalSubAI-Windows-\${{ github.run_number }}-\${{ env.APP_VERSION }}
+          name: LocalSubAI-Windows-${{ github.run_number }}-${{ env.APP_VERSION }}
           path: |
-            \${{ env.SOURCE_ROOT }}/dist/LocalSubAI-Setup-\${{ env.APP_VERSION }}.exe
-            \${{ env.SOURCE_ROOT }}/dist/LocalSubAI-\${{ env.APP_VERSION }}.lsupdate
-            \${{ env.SOURCE_ROOT }}/dist/SHA256SUMS.txt
+            ${{ env.SOURCE_ROOT }}/dist/LocalSubAI-Setup-${{ env.APP_VERSION }}.exe
+            ${{ env.SOURCE_ROOT }}/dist/LocalSubAI-${{ env.APP_VERSION }}.lsupdate
+            ${{ env.SOURCE_ROOT }}/dist/SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 14
 
@@ -206,7 +207,7 @@ jobs:
         if: steps.source.outputs.found == 'true' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
         shell: pwsh
         env:
-          GH_TOKEN: \${{ github.token }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           $dist = "$env:SOURCE_ROOT/dist"
           $exe = Join-Path $dist "LocalSubAI-Setup-$env:APP_VERSION.exe"
