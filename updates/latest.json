@@ -10,23 +10,23 @@
     "title": "LocalSub AI beta0.1.0",
     "notes": "LocalSub AI beta0.1.0 introduces a website-managed update channel.\n\n- The app checks the official Update Center for the latest version and release notes.\n- Version comparison recognises alpha, beta, release-candidate (rc), and stable versions.\n- The update page is simplified and links directly to the official Update Center.\n- Whisper transcription safeguards and subtitle timestamp validation are included in this beta.",
     "assets": {
-      "checksums": {
-        "size": 195,
-        "sha256": "ee1a290f0aaead002e804e03d081bed58affa2ce0e31aaa299904a65d523bc45",
-        "url": "https://github.com/Khanzyoxxreal/Local-AI-subtitle/releases/download/vbeta0.1.0/SHA256SUMS.txt",
-        "name": "SHA256SUMS.txt"
-      },
       "installer": {
-        "size": 37123111,
-        "sha256": "010884e6e42f7823202108f4b26573a7891f6fb545a2f248bc562ad789e22b87",
         "url": "https://github.com/Khanzyoxxreal/Local-AI-subtitle/releases/download/vbeta0.1.0/LocalSubAI-Setup-beta0.1.0.exe",
-        "name": "LocalSubAI-Setup-beta0.1.0.exe"
+        "name": "LocalSubAI-Setup-beta0.1.0.exe",
+        "sha256": "4332234675b107d673e7549996461f21b8e0ebcc43fab5787a1108db35e7662c",
+        "size": 37126664
       },
       "update": {
-        "size": 146627,
-        "sha256": "450efe83fee6d005965c57da4afa345f4850c06dbae7440064a748626f8c075a",
         "url": "https://github.com/Khanzyoxxreal/Local-AI-subtitle/releases/download/vbeta0.1.0/LocalSubAI-beta0.1.0.lsupdate",
-        "name": "LocalSubAI-beta0.1.0.lsupdate"
+        "name": "LocalSubAI-beta0.1.0.lsupdate",
+        "sha256": "70cfb77d245a011d529a001c7193a3c74c6269dae861f17a181e5b52c78d525d",
+        "size": 146627
+      },
+      "checksums": {
+        "url": "https://github.com/Khanzyoxxreal/Local-AI-subtitle/releases/download/vbeta0.1.0/SHA256SUMS.txt",
+        "name": "SHA256SUMS.txt",
+        "sha256": "430b733a0c403535088ad09a14f8defdc996437e7450353b46348f5c6996e4db",
+        "size": 195
       }
     }
   },
