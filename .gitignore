@@ -11,3 +11,8 @@ web/publisher/data/
 publisher-data/
 .DS_Store
 Thumbs.db
+
+# Keep versioned source archives in the internal build folder trackable.
+!/.github/
+!/.github/build/
+!/.github/build/*.zip
