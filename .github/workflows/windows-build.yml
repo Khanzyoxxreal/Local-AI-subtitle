@@ -74,6 +74,12 @@ jobs:
           "found=true" >> $env:GITHUB_OUTPUT
           Write-Host "Accepted $($archive.Name) with app version $sourceVersion."
 
+      - if: steps.source.outputs.found == 'true'
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          architecture: x64
+
       - name: Normalize Windows file-version metadata
         if: steps.source.outputs.found == 'true'
         shell: pwsh
@@ -124,12 +130,6 @@ jobs:
           $launcherText = $launcherText.Substring(0, $start) + $replacement + $launcherText.Substring($end)
           [System.IO.File]::WriteAllText($launcherPath, $launcherText, [System.Text.UTF8Encoding]::new($false))
           python -m py_compile $launcherPath
-
-      - if: steps.source.outputs.found == 'true'
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-          architecture: x64
 
       - name: Install NSIS
         if: steps.source.outputs.found == 'true'
