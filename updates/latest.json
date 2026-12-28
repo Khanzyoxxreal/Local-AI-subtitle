@@ -3,34 +3,62 @@
   "product": "LocalSub AI",
   "website": "https://khanzyoxxreal.github.io/Local-AI-subtitle/",
   "latest": {
-    "title": "LocalSub AI beta0.1.7",
-    "enabled": true,
     "channel": "beta",
-    "version": "beta0.1.7",
-    "notes": "Release notes will be published on the official Update Center.",
-    "published_at": "2026-12-28T02:20:00Z",
+    "enabled": true,
+    "title": "LocalSub AI beta0.1.8",
+    "version": "beta0.1.8",
     "assets": {
-      "checksums": {
-        "sha256": "44dfb73c189e74e298eee59811435efb4efebdc37307f48629527b688d0f14d8",
-        "size": 195,
-        "url": "https://github.com/Khanzyoxxreal/Local-AI-subtitle/releases/download/vbeta0.1.7/SHA256SUMS.txt",
-        "name": "SHA256SUMS.txt"
+      "update": {
+        "url": "https://github.com/Khanzyoxxreal/Local-AI-subtitle/releases/download/vbeta0.1.8/LocalSubAI-beta0.1.8.lsupdate",
+        "sha256": "adf50c5195ac521048cdbb6fda25805585f1938246be3d009857db0970eac843",
+        "name": "LocalSubAI-beta0.1.8.lsupdate",
+        "size": 721838
       },
       "installer": {
-        "sha256": "9c190f44d6ce597d983667c269e470853205382df06c3eb6e6f815151833cddf",
-        "size": 37998063,
-        "url": "https://github.com/Khanzyoxxreal/Local-AI-subtitle/releases/download/vbeta0.1.7/LocalSubAI-Setup-beta0.1.7.exe",
-        "name": "LocalSubAI-Setup-beta0.1.7.exe"
+        "url": "https://github.com/Khanzyoxxreal/Local-AI-subtitle/releases/download/vbeta0.1.8/LocalSubAI-Setup-beta0.1.8.exe",
+        "sha256": "181733d52b1fae6b1081529ee93e2054fafe3b20f12e4cbbdf2eb7b39dfdbacb",
+        "name": "LocalSubAI-Setup-beta0.1.8.exe",
+        "size": 38982382
       },
-      "update": {
-        "sha256": "dd0a557952a7bb3584b6d545cfb3adff529a15057d5bf75427a089b0d53bb221",
-        "size": 714100,
-        "url": "https://github.com/Khanzyoxxreal/Local-AI-subtitle/releases/download/vbeta0.1.7/LocalSubAI-beta0.1.7.lsupdate",
-        "name": "LocalSubAI-beta0.1.7.lsupdate"
+      "checksums": {
+        "url": "https://github.com/Khanzyoxxreal/Local-AI-subtitle/releases/download/vbeta0.1.8/SHA256SUMS.txt",
+        "sha256": "7af528445f137769c11ffdda82ebc279375d016decc0f8dafeb01a865cb89066",
+        "name": "SHA256SUMS.txt",
+        "size": 195
       }
-    }
+    },
+    "published_at": "2026-12-28T02:51:16Z",
+    "notes": "Release notes will be published on the official Update Center."
   },
   "history": [
+    {
+      "title": "LocalSub AI beta0.1.7",
+      "enabled": true,
+      "channel": "beta",
+      "version": "beta0.1.7",
+      "notes": "Release notes will be published on the official Update Center.",
+      "published_at": "2026-12-28T02:20:00Z",
+      "assets": {
+        "checksums": {
+          "sha256": "44dfb73c189e74e298eee59811435efb4efebdc37307f48629527b688d0f14d8",
+          "size": 195,
+          "url": "https://github.com/Khanzyoxxreal/Local-AI-subtitle/releases/download/vbeta0.1.7/SHA256SUMS.txt",
+          "name": "SHA256SUMS.txt"
+        },
+        "installer": {
+          "sha256": "9c190f44d6ce597d983667c269e470853205382df06c3eb6e6f815151833cddf",
+          "size": 37998063,
+          "url": "https://github.com/Khanzyoxxreal/Local-AI-subtitle/releases/download/vbeta0.1.7/LocalSubAI-Setup-beta0.1.7.exe",
+          "name": "LocalSubAI-Setup-beta0.1.7.exe"
+        },
+        "update": {
+          "sha256": "dd0a557952a7bb3584b6d545cfb3adff529a15057d5bf75427a089b0d53bb221",
+          "size": 714100,
+          "url": "https://github.com/Khanzyoxxreal/Local-AI-subtitle/releases/download/vbeta0.1.7/LocalSubAI-beta0.1.7.lsupdate",
+          "name": "LocalSubAI-beta0.1.7.lsupdate"
+        }
+      }
+    },
     {
       "version": "beta0.1.6",
       "title": "LocalSub AI beta0.1.6",
