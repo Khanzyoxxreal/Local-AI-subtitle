@@ -12,21 +12,21 @@
     "assets": {
       "update": {
         "url": "https://github.com/Khanzyoxxreal/Local-AI-subtitle/releases/download/vbeta0.2.0/LocalSubAI-beta0.2.0.lsupdate",
-        "size": 749994,
+        "size": 752706,
         "name": "LocalSubAI-beta0.2.0.lsupdate",
-        "sha256": "2838a4678542b486811fb37c9b443f9e12ec9d0370a1f4dcdee92ddb4c836810"
+        "sha256": "b23a120d3169d5ce01528824e630c69f10bc8f856f1ac0a30c33f63ba3718e4c"
+      },
+      "installer": {
+        "url": "https://github.com/Khanzyoxxreal/Local-AI-subtitle/releases/download/vbeta0.2.0/LocalSubAI-Setup-beta0.2.0.exe",
+        "size": 38994544,
+        "name": "LocalSubAI-Setup-beta0.2.0.exe",
+        "sha256": "f772c167b6be6808e04489b0369ff1a3122aa4c4dced5342ae47f89c8bedbb49"
       },
       "checksums": {
         "url": "https://github.com/Khanzyoxxreal/Local-AI-subtitle/releases/download/vbeta0.2.0/SHA256SUMS.txt",
         "size": 195,
         "name": "SHA256SUMS.txt",
-        "sha256": "4b95c6c67b7e1a75ebfa23dba796edf5f95ba835c7b943112f81d699c387ea59"
-      },
-      "installer": {
-        "url": "https://github.com/Khanzyoxxreal/Local-AI-subtitle/releases/download/vbeta0.2.0/LocalSubAI-Setup-beta0.2.0.exe",
-        "size": 38997306,
-        "name": "LocalSubAI-Setup-beta0.2.0.exe",
-        "sha256": "c7a487a758055201ed50eb42e06159ffd70d5f67b1cb194bc42b66baa193f821"
+        "sha256": "c88271e6ffb259c3a78c1d55e87e05772cfe2607e46f06b2ccbc3642227e3fef"
       }
     }
   },
